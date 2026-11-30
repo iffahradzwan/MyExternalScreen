@@ -55,8 +55,8 @@ final class WebEngine {
 
         let s1 = "HTMLVideoElement.prototype.webkitEnterFullscreen=function(){};"
         let s2 = "HTMLVideoElement.prototype.webkitEnterFullScreen=function(){};"
-        let s3 = "window.__fsEl=null;try{Object.defineProperty(document,'fullscreenElement',{get:function(){return window.__fsEl;}});Object.defineProperty(document,'webkitFullscreenElement',{get:function(){return window.__fsEl;}});}catch(e){}Element.prototype.requestFullscreen=function(){if(window.top!==window){window.__fsEl=this;window.__isIfFs=true;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:true},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:true},'*');}return Promise.resolve();};"
-        let s4 = "Element.prototype.webkitRequestFullscreen=Element.prototype.requestFullscreen;document.exitFullscreen=function(){if(window.top!==window){window.__fsEl=null;window.__isIfFs=false;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:false},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:false},'*');}return Promise.resolve();};document.webkitExitFullscreen=document.exitFullscreen;"
+        let s3 = "window.__fsEl=null;try{Object.defineProperty(document,'fullscreenElement',{get:function(){return window.__fsEl;}});Object.defineProperty(document,'webkitFullscreenElement',{get:function(){return window.__fsEl;}});}catch(e){}var __origReqFS=Element.prototype.requestFullscreen;Element.prototype.requestFullscreen=function(){window.__fsEl=this;document.dispatchEvent(new Event('fullscreenchange'));if(window.top!==window){window.postMessage({tok:'\(msgToken)',cmd:'fs',val:true},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:true},'*');}return Promise.resolve();};"
+        let s4 = "Element.prototype.webkitRequestFullscreen=Element.prototype.requestFullscreen;var __origExitFS=document.exitFullscreen;document.exitFullscreen=function(){window.__fsEl=null;document.dispatchEvent(new Event('fullscreenchange'));if(window.top!==window){window.postMessage({tok:'\(msgToken)',cmd:'fs',val:false},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:false},'*');}return Promise.resolve();};document.webkitExitFullscreen=document.exitFullscreen;"
         let s4b = "window.open=function(){return null;};"
         let s5a = "var st=document.createElement('style');"
         let s5b = "st.textContent='ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,.ytp-ad-overlay-container,.ytp-ad-module{display:none!important;visibility:hidden!important;opacity:0!important;}';if(document.head||document.documentElement){(document.head||document.documentElement).appendChild(st);}"
@@ -81,7 +81,7 @@ final class WebEngine {
                 if (!st) {
                     st = document.createElement('style');
                     st.id = 'if-fs';
-                    st.textContent = 'html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;background:#000!important;}video{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;min-width:100vw!important;min-height:100vh!important;transform:none!important;object-fit:cover!important;z-index:1!important;}button,[role=button],.jw-controls,.jw-display,.plyr__controls,.vjs-control-bar,.art-bottom,[class*="control" i]{z-index:999999!important;}';
+                    st.textContent = 'html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;background:#000!important;}video, iframe, .artplayer-app, .art-video-player, .art-controls, .plyr, .plyr__video-wrapper, .jwplayer, .jw-wrapper, .vds-player, .vidstack, [class*="player"], [class*="video-wrapper"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;min-width:100vw!important;min-height:100vh!important;transform:none!important;object-fit:contain!important;z-index:2147483647!important;}button, [role="button"], [class*="control"], [class*="button"]{z-index:2147483647!important;pointer-events:auto!important;}div[style*="pointer-events: none"], .ad-overlay, .click-overlay, .overlay, .ad-container{display:none!important;pointer-events:none!important;}.art-progress-tip, .art-thumbnail, .art-progress-tip-img, [class*="thumbnail"], [class*="preview"]{display:none!important;opacity:0!important;visibility:hidden!important;}.art-state, .art-state-icon, [class*="vidsrc"], [class*="brand"], .art-logo, [data-brand]{display:none!important;}.art-controls-center{transition:opacity 0.3s ease!important;opacity:0!important;pointer-events:none!important;}.artplayer-app:hover .art-controls-center, .artplayer-app.art-user-active .art-controls-center{opacity:1!important;pointer-events:auto!important;}';
                     document.head.appendChild(st);
                 }
             } else if (st) {
@@ -437,14 +437,77 @@ final class WebEngine {
     }
 
     static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
-        let fullFlag = isFull ? "true" : "false"
-        let f1 = "(function(){document.querySelectorAll('video').forEach(function(v){if(v.webkitExitFullscreen){try{v.webkitExitFullscreen();}catch(e){}}});"
-        let f2 = "var style=document.getElementById('custom-fs-style');"
-        let f3 = "if(" + fullFlag + "){"
-        let f4 = "if(!style){style=document.createElement('style');style.id='custom-fs-style';"
-        let f5 = "style.textContent='body{overflow:hidden!important;}iframe,#movie_player,.html5-video-player{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}#movie_player video,.html5-video-container,.html5-main-video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:1!important;object-fit:cover!important;}.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-bottom,.ytp-gradient-top,#player-control-overlay,.player-controls-content{z-index:1000000!important;}ytd-masthead,#secondary,#below,#guide,#inline-preview-player,ytm-mobile-topbar-renderer,ytm-engagement-panel-section-list-renderer{display:none!important;}html,body{margin:0!important;padding:0!important;height:100vh!important;overflow:hidden!important;}';"
-        let f6 = "document.head.appendChild(style);}"
-        let f7 = "}else{if(style){style.remove();}var pst=document.getElementById('if-parent-fs');if(pst){pst.remove();}document.querySelectorAll('iframe[data-if-fs]').forEach(function(f){f.removeAttribute('data-if-fs');});}document.querySelectorAll('iframe').forEach(function(f){try{f.contentWindow.postMessage({tok:'\(msgToken)',cmd:'fs',val:" + fullFlag + "},'*');}catch(e){}});window.dispatchEvent(new Event('resize'));})();"
-        webView?.evaluateJavaScript(f1 + f2 + f3 + f4 + f5 + f6 + f7, completionHandler: nil)
-    }
+    guard let webView = webView else { return }
+    
+    let js = """
+    (function() {
+        if (\(isFull)) {
+            // 1. Force all iframes to break out
+            var iframes = document.querySelectorAll('iframe');
+            iframes.forEach(function(iframe) {
+                iframe.style.position = 'fixed';
+                iframe.style.inset = '0';
+                iframe.style.width = '100vw';
+                iframe.style.height = '100vh';
+                iframe.style.maxWidth = '100vw';
+                iframe.style.maxHeight = '100vh';
+                iframe.style.zIndex = '2147483647';
+                iframe.style.border = 'none';
+                iframe.setAttribute('data-if-fs', '1');
+                
+                // 2. NUCLEAR: Walk up the DOM tree and force ALL parent containers on Ramoflix to expand
+                var parent = iframe.parentElement;
+                while (parent && parent !== document.body && parent !== document.documentElement) {
+                    parent.style.maxWidth = '100vw';
+                    parent.style.maxHeight = '100vh';
+                    parent.style.width = '100vw';
+                    parent.style.height = '100vh';
+                    parent.style.margin = '0';
+                    parent.style.padding = '0';
+                    parent.style.overflow = 'hidden';
+                    parent.style.position = 'relative';
+                    parent = parent.parentElement;
+                }
+            });
+            
+            // 3. Force body/html to cooperate
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.overflow = 'hidden';
+            document.body.style.margin = '0';
+            document.body.style.padding = '0';
+        } else {
+            // Revert styles when exiting fullscreen
+            var iframes = document.querySelectorAll('iframe[data-if-fs="1"]');
+            iframes.forEach(function(iframe) {
+                iframe.style.position = '';
+                iframe.style.inset = '';
+                iframe.style.width = '';
+                iframe.style.height = '';
+                iframe.style.maxWidth = '';
+                iframe.style.maxHeight = '';
+                iframe.style.zIndex = '';
+                iframe.removeAttribute('data-if-fs');
+                
+                // Revert parent wrappers
+                var parent = iframe.parentElement;
+                while (parent && parent !== document.body) {
+                    parent.style.maxWidth = '';
+                    parent.style.maxHeight = '';
+                    parent.style.width = '';
+                    parent.style.height = '';
+                    parent.style.margin = '';
+                    parent.style.padding = '';
+                    parent.style.overflow = '';
+                    parent.style.position = '';
+                    parent = parent.parentElement;
+                }
+            });
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+        }
+    })();
+    """
+    
+    webView.evaluateJavaScript(js, completionHandler: nil)
+}
 }
