@@ -918,7 +918,7 @@ func toggleFullscreen() {
     windowTitleBar.isHidden = isVideoZoomedFull
     view.setNeedsLayout()
     view.layoutIfNeeded()
-    WebEngine.toggleWebFullscreen(isFull: isVideoZoomedFull, in: activeWebView)
+    // WebEngine.toggleWebFullscreen(isFull: isVideoZoomedFull, in: activeWebView)
 }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "fullscreenToggle", let isFull = message.body as? Bool {
