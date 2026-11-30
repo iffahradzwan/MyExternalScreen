@@ -436,78 +436,38 @@ final class WebEngine {
         }
     }
 
-    static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
-    guard let webView = webView else { return }
-    
+  static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
+    guard let webView else { return }
+
     let js = """
-    (function() {
-        if (\(isFull)) {
-            // 1. Force all iframes to break out
-            var iframes = document.querySelectorAll('iframe');
-            iframes.forEach(function(iframe) {
-                iframe.style.position = 'fixed';
-                iframe.style.inset = '0';
-                iframe.style.width = '100vw';
-                iframe.style.height = '100vh';
-                iframe.style.maxWidth = '100vw';
-                iframe.style.maxHeight = '100vh';
-                iframe.style.zIndex = '2147483647';
-                iframe.style.border = 'none';
-                iframe.setAttribute('data-if-fs', '1');
-                
-                // 2. NUCLEAR: Walk up the DOM tree and force ALL parent containers on Ramoflix to expand
-                var parent = iframe.parentElement;
-                while (parent && parent !== document.body && parent !== document.documentElement) {
-                    parent.style.maxWidth = '100vw';
-                    parent.style.maxHeight = '100vh';
-                    parent.style.width = '100vw';
-                    parent.style.height = '100vh';
-                    parent.style.margin = '0';
-                    parent.style.padding = '0';
-                    parent.style.overflow = 'hidden';
-                    parent.style.position = 'relative';
-                    parent = parent.parentElement;
-                }
-            });
-            
-            // 3. Force body/html to cooperate
-            document.documentElement.style.overflow = 'hidden';
-            document.body.style.overflow = 'hidden';
-            document.body.style.margin = '0';
-            document.body.style.padding = '0';
-        } else {
-            // Revert styles when exiting fullscreen
-            var iframes = document.querySelectorAll('iframe[data-if-fs="1"]');
-            iframes.forEach(function(iframe) {
-                iframe.style.position = '';
-                iframe.style.inset = '';
-                iframe.style.width = '';
-                iframe.style.height = '';
-                iframe.style.maxWidth = '';
-                iframe.style.maxHeight = '';
-                iframe.style.zIndex = '';
-                iframe.removeAttribute('data-if-fs');
-                
-                // Revert parent wrappers
-                var parent = iframe.parentElement;
-                while (parent && parent !== document.body) {
-                    parent.style.maxWidth = '';
-                    parent.style.maxHeight = '';
-                    parent.style.width = '';
-                    parent.style.height = '';
-                    parent.style.margin = '';
-                    parent.style.padding = '';
-                    parent.style.overflow = '';
-                    parent.style.position = '';
-                    parent = parent.parentElement;
-                }
-            });
-            document.documentElement.style.overflow = '';
-            document.body.style.overflow = '';
+    (() => {
+      const entering = \(isFull ? "true" : "false");
+
+      if (!entering) {
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.();
         }
+        return;
+      }
+
+      // Use the site's own fullscreen player if available.
+      const video = document.querySelector("video");
+      const player =
+        video?.closest(".html5-video-player") ||
+        video?.parentElement ||
+        document.querySelector("iframe") ||
+        video;
+
+      const target = player || document.documentElement;
+
+      if (target.requestFullscreen) {
+        target.requestFullscreen().catch(() => {});
+      } else if (target.webkitRequestFullscreen) {
+        target.webkitRequestFullscreen();
+      }
     })();
     """
-    
+
     webView.evaluateJavaScript(js, completionHandler: nil)
 }
 }
