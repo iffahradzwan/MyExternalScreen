@@ -53,228 +53,341 @@ final class WebEngine {
             }
         }
 
-        let s1 = "HTMLVideoElement.prototype.webkitEnterFullscreen=function(){};"
-        let s2 = "HTMLVideoElement.prototype.webkitEnterFullScreen=function(){};"
-        let s3 = "window.__fsEl=null;try{Object.defineProperty(document,'fullscreenElement',{get:function(){return window.__fsEl;}});Object.defineProperty(document,'webkitFullscreenElement',{get:function(){return window.__fsEl;}});}catch(e){}Element.prototype.requestFullscreen=function(){if(window.top!==window){window.__fsEl=this;window.__isIfFs=true;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:true},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:true},'*');}return Promise.resolve();};"
-        let s4 = "Element.prototype.webkitRequestFullscreen=Element.prototype.requestFullscreen;document.exitFullscreen=function(){if(window.top!==window){window.__fsEl=null;window.__isIfFs=false;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:false},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:false},'*');}return Promise.resolve();};document.webkitExitFullscreen=document.exitFullscreen;"   
-        let s4b = "window.open=function(){return null;};"
-        let s5a = "var st=document.createElement('style');"
-        let s5b = "st.textContent='ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,.ytp-ad-overlay-container,.ytp-ad-module{display:none!important;visibility:hidden!important;opacity:0!important;}';if(document.head||document.documentElement){(document.head||document.documentElement).appendChild(st);}"
-        let s6 = "window.__userMuted=false;document.addEventListener('click',function(e){if(e.target&&e.target.closest('.ytp-mute-button')){var v=document.querySelector('video');if(v)window.__userMuted=!v.muted;}},true);setInterval(function(){"
-        let s7a = "document.querySelectorAll('video').forEach(function(v){v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');});"
-        let s7b = "if(window.top!==window&&document.querySelector('video')){document.querySelectorAll('*').forEach(function(el){if(el.shadowRoot&&!el.shadowRoot.getElementById('no-thumb')){var ss=document.createElement('style');ss.id='no-thumb';ss.textContent='media-slider-thumbnail,media-slider-preview,[part*=\"thumbnail\"],[part*=\"preview\"],[class*=\"thumbnail\"],[class*=\"preview\"]{display:none!important;opacity:0!important;}';el.shadowRoot.appendChild(ss);}});}"
-        let s8 = "var skipBtns=document.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text,.ytp-ad-overlay-close-button');"
-        let s9 = "skipBtns.forEach(function(s){if(window.PointerEvent){s.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));s.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));}s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));s.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));s.click();});"
-        let s10 = "var ad=document.querySelector('.ad-showing,.ad-interrupting');"
-        let s11 = "var v=document.querySelector('#movie_player video,.html5-main-video');"
-        let s12 = "if(ad&&v){v.muted=true;if(isFinite(v.duration)&&v.duration>0){v.currentTime=v.duration;}if(v.playbackRate!==16){v.playbackRate=16;}if(v.paused)v.play();}else if(v){if(v.playbackRate===16){v.playbackRate=1;if(v.paused)v.play();}if(!window.__userMuted&&v.muted){v.muted=false;v.volume=1;}}if(location.pathname.indexOf('/shorts/')===0){if(window.__lastShort!==location.pathname){window.__lastShort=location.pathname;setTimeout(function(){window.dispatchEvent(new Event('resize'));},150);}}else{window.__lastShort=null;}"
-        let s13 = "},300);"
-        let s14 = """
-    window.addEventListener('message', function(e) {
-        var d = e.data;
-        if (!d || d.tok !== '\(msgToken)' || !d.cmd) return;
-        var v = document.querySelector('video');
+        // let s1 = "HTMLVideoElement.prototype.webkitEnterFullscreen=function(){};"
+        // let s2 = "HTMLVideoElement.prototype.webkitEnterFullScreen=function(){};"
+        // let s3 = "window.__fsEl=null;try{Object.defineProperty(document,'fullscreenElement',{get:function(){return window.__fsEl;}});Object.defineProperty(document,'webkitFullscreenElement',{get:function(){return window.__fsEl;}});}catch(e){}Element.prototype.requestFullscreen=function(){if(window.top!==window){window.__fsEl=this;window.__isIfFs=true;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:true},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:true},'*');}return Promise.resolve();};"
+        // let s4 = "Element.prototype.webkitRequestFullscreen=Element.prototype.requestFullscreen;document.exitFullscreen=function(){if(window.top!==window){window.__fsEl=null;window.__isIfFs=false;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:false},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:false},'*');}return Promise.resolve();};document.webkitExitFullscreen=document.exitFullscreen;"   
+        // Do not override requestFullscreen, fullscreenElement, or WebKit fullscreen APIs.
+// Fake fullscreen overrides interfere with YouTube and embedded players.
 
-        if (d.cmd === 'iframe-fs') {
-            var st = document.getElementById('if-fs');
-            if (d.val) {
-                if (!st) {
-                    st = document.createElement('style');
-                    st.id = 'if-fs';
-                   st.textContent = 'html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;background:#000!important;}video, iframe, .artplayer-app, .art-video-player, .art-controls, .plyr, .plyr__video-wrapper, .jwplayer, .jw-wrapper, .vds-player, .vidstack, [class*="player"], [class*="video-wrapper"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;min-width:100vw!important;min-height:100vh!important;transform:none!important;object-fit:contain!important;z-index:2147483647!important;}button, [role="button"], [class*="control"], [class*="button"]{z-index:2147483647!important;pointer-events:auto!important;}div[style*="pointer-events: none"], .ad-overlay, .click-overlay, .overlay, .ad-container{display:none!important;pointer-events:none!important;}.art-progress-tip, .art-thumbnail, .art-progress-tip-img, [class*="thumbnail"], [class*="preview"]{display:none!important;opacity:0!important;visibility:hidden!important;}.art-state, .art-state-icon, [class*="vidsrc"], [class*="brand"], .art-logo, [data-brand]{display:none!important;}.art-controls-center{transition:opacity 0.3s ease!important;opacity:0!important;pointer-events:none!important;}.artplayer-app:hover .art-controls-center, .artplayer-app.art-user-active .art-controls-center{opacity:1!important;pointer-events:auto!important;}';
-                    document.head.appendChild(st);
-                }
-            } else if (st) {
-                st.remove();
-            }
-            document.querySelectorAll('iframe').forEach(function(f) {
-                if (f.contentWindow === e.source) {
-                    var pst = document.getElementById('if-parent-fs');
-                    if (d.val) {
-                        if (!pst) {
-                            pst = document.createElement('style');
-                            pst.id = 'if-parent-fs';
-                            pst.textContent = 'html,body{margin:0!important;padding:0!important;overflow:hidden!important;}iframe[data-if-fs="1"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}';
-                            document.head.appendChild(pst);
-                        }
-                        f.setAttribute('data-if-fs', '1');
-                    } else {
-                        f.removeAttribute('data-if-fs');
-                        if (pst) pst.remove();
-                    }
-                }
-            });
-            if (window.parent && window.parent !== window) {
-                window.parent.postMessage({ tok: '\(msgToken)', cmd: 'iframe-fs', val: d.val }, '*');
-            } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fullscreenToggle) {
-                window.webkit.messageHandlers.fullscreenToggle.postMessage(Boolean(d.val));
-            }
-            return;
-        }
+let s4b = "window.open=function(){return null;};"
 
-        if (d.cmd === 'click') {
-            var ce = document.elementFromPoint(d.x, d.y);
-            if (ce) {
-                var bt = ce.closest('button,[role=button],a,li,input,label,[tabindex]') || ce;
-                var po = { view: window, bubbles: true, cancelable: true, clientX: d.x, clientY: d.y, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1 };
-                var mo = { view: window, bubbles: true, cancelable: true, clientX: d.x, clientY: d.y, button: 0, buttons: 1 };
-                if (window.PointerEvent) bt.dispatchEvent(new PointerEvent('pointerdown', po));
-                bt.dispatchEvent(new MouseEvent('mousedown', mo));
-                if (window.PointerEvent) bt.dispatchEvent(new PointerEvent('pointerup', po));
-                bt.dispatchEvent(new MouseEvent('mouseup', mo));
-                bt.click();
-            }
-            return;
-        }
+let s5a = "var fitStyle=document.createElement('style');"
+let s5b = """
+fitStyle.textContent='video{object-fit:contain!important;}';
+if(document.head||document.documentElement){
+  (document.head||document.documentElement).appendChild(fitStyle);
+}
+"""
 
-        if (d.cmd === 'pause') {
-            document.querySelectorAll('video,audio').forEach(function(m) { m.pause(); });
-            document.querySelectorAll('iframe').forEach(function(f) {
-                try { f.contentWindow.postMessage(d, '*'); } catch (err) {}
-            });
-            return;
-        }
+let s6 = """
+window.__userMuted=false;
+document.addEventListener('click',function(e){
+  if(e.target&&e.target.closest('.ytp-mute-button')){
+    var v=document.querySelector('video');
+    if(v)window.__userMuted=!v.muted;
+  }
+},true);
+setInterval(function(){
+"""
 
-        if (d.cmd === 'fs') {
-            window.__isIfFs = Boolean(d.val);
-            if (!d.val && window.__fsEl) {
-                window.__fsEl = null;
-                document.dispatchEvent(new Event('fullscreenchange'));
-            }
-            var st = document.getElementById('if-fs');
-            if (d.val) {
-                if (!st) {
-                    st = document.createElement('style');
-                    st.id = 'if-fs';
-                    st.textContent = 'html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;background:#000!important;}video{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;min-width:100vw!important;min-height:100vh!important;transform:none!important;object-fit:cover!important;z-index:1!important;}button,[role=button],.jw-controls,.jw-display,.plyr__controls,.vjs-control-bar,.art-bottom,[class*="control" i]{z-index:999999!important;}';
-                    document.head.appendChild(st);
-                }
-            } else {
-                if (st) st.remove();
-            }
-            document.querySelectorAll('iframe').forEach(function(f) {
-                try { f.contentWindow.postMessage(d, '*'); } catch (err) {}
-            });
-            return;
-        }
+let s7a = """
+document.querySelectorAll('video').forEach(function(v){
+  v.setAttribute('playsinline','');
+  v.setAttribute('webkit-playsinline','');
+});
+"""
 
-        if (d.cmd === 'down') {
-            var de = document.elementFromPoint(d.x, d.y) || document.body;
-            window.__dragEl = de;
-            de.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: d.x, clientY: d.y, pointerId: 1 }));
-            de.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: d.x, clientY: d.y, button: 0, buttons: 1 }));
-            return;
-        }
-        if (d.cmd === 'move') {
-            var me = window.__dragEl || document.elementFromPoint(d.x, d.y) || document.body;
-            me.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: d.x, clientY: d.y, pointerId: 1 }));
-            me.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: d.x, clientY: d.y, button: 0, buttons: 1 }));
-            return;
-        }
-        if (d.cmd === 'up') {
-            var ue = window.__dragEl || document.elementFromPoint(d.x, d.y) || document.body;
-            ue.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: d.x, clientY: d.y, pointerId: 1 }));
-            ue.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: d.x, clientY: d.y, button: 0, buttons: 0 }));
-            window.__dragEl = null;
-            return;
-        }
-        
-        if (d.cmd === 'hover') {
-            var hx = d.x || 100, hy = d.y || 100;
-            var he = document.elementFromPoint(hx, hy);
-            var prev = window.__lastHoverEl;
-            
-            // Dispatch mouseleave when moving away from an element
-            if (prev && prev !== he) {
-                var isChild = false;
-                var p = he;
-                while(p) { if (p === prev) { isChild = true; break; } p = p.parentElement; }
-                if (!isChild) {
-                    prev.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, clientX: hx, clientY: hy }));
-                    prev.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: hx, clientY: hy, relatedTarget: he }));
-                }
-            }
-            
-            // Aggressive scrubber thumbnail hiding
-            var scrubberSelectors = '.art-control-progress,.plyr__progress,.jw-slider-time,.vjs-progress-control,.scrubber-container,.scrubber,.progress-bar,.progress-container,.timeline,.timeline-container,[class*="progress" i],[class*="timeline" i],[class*="scrubber" i],[class*="seek" i]';
-            var currentScrubber = he ? he.closest(scrubberSelectors) : null;
-            var prevScrubber = window.__lastScrubber;
-            
-            if (prevScrubber && prevScrubber !== currentScrubber) {
-                // Force hide any visible thumbnails when leaving scrubber
-                var thumbnails = prevScrubber.querySelectorAll('[class*="preview" i],[class*="thumbnail" i],[class*="thumb" i],.jw-preview,.plyr__preview-thumb,.vjs-thumbnail,.art-progress-tip');
-                thumbnails.forEach(function(thumb) {
-                    thumb.style.display = 'none';
-                    thumb.style.opacity = '0';
-                    thumb.style.visibility = 'hidden';
-                });
-                prevScrubber.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, clientX: hx, clientY: hy }));
-                prevScrubber.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: hx, clientY: hy }));
-            }
-            if (currentScrubber && currentScrubber !== prevScrubber) {
-                currentScrubber.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false, clientX: hx, clientY: hy }));
-                currentScrubber.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: hx, clientY: hy }));
-            }
-            window.__lastScrubber = currentScrubber;
-            
-            // Also hide any floating thumbnails when not over a scrubber
-            if (!currentScrubber) {
-                document.querySelectorAll('[class*="preview-thumb" i],[class*="scrubber-preview" i],[class*="hover-preview" i],.jw-preview,.plyr__preview-thumb,.vjs-thumbnail,.art-progress-tip').forEach(function(thumb) {
-                    thumb.style.display = 'none';
-                    thumb.style.opacity = '0';
-                    thumb.style.visibility = 'hidden';
-                });
-            }
-            
-            window.__lastHoverEl = he;
-            
-            if (he && he.tagName === 'IFRAME') {
-                var hr = he.getBoundingClientRect();
-                try { he.contentWindow.postMessage({ tok: '\(msgToken)', cmd: 'hover', x: hx - hr.left, y: hy - hr.top }, '*'); } catch (err) {}
-                return;
-            }
-            
-            var t = he || v || document.body;
-            t.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: hx, clientY: hy }));
-            if (window.PointerEvent) t.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: hx, clientY: hy }));
-            
-            var pl = document.querySelector('.jwplayer,.plyr,.video-js,.art-video-player');
-            if (pl) {
-                pl.classList.remove('jw-flag-user-inactive', 'plyr--hide-controls', 'vjs-user-inactive', 'art-control-hide');
-                pl.classList.add('jw-flag-user-active', 'vjs-user-active', 'art-hover');
-                clearTimeout(window.__ifHide);
-                window.__ifHide = setTimeout(function() {
-                    pl.classList.add('jw-flag-user-inactive', 'plyr--hide-controls', 'vjs-user-inactive');
-                    pl.classList.remove('jw-flag-user-active', 'vjs-user-active', 'art-hover');
-                }, 2500);
-            }
-            return;
-        }
-        
+let s7b = """
+if(window.top!==window&&document.querySelector('video')){
+  document.querySelectorAll('*').forEach(function(el){
+    if(el.shadowRoot&&!el.shadowRoot.getElementById('no-thumb')){
+      var ss=document.createElement('style');
+      ss.id='no-thumb';
+      ss.textContent='media-slider-thumbnail,media-slider-preview,[part*="thumbnail"],[part*="preview"],[class*="thumbnail"],[class*="preview"]{display:none!important;opacity:0!important;}';
+      el.shadowRoot.appendChild(ss);
+    }
+  });
+}
+"""
+
+let s8 = """
+var skipBtns=document.querySelectorAll(
+  '.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text,.ytp-ad-overlay-close-button'
+);
+"""
+
+let s9 = """
+skipBtns.forEach(function(s){
+  if(window.PointerEvent){
+    s.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    s.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+  }
+  s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
+  s.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
+  s.click();
+});
+"""
+
+let s10 = "var ad=document.querySelector('.ad-showing,.ad-interrupting');"
+let s11 = "var v=document.querySelector('#movie_player video,.html5-main-video');"
+
+let s12 = """
+if(ad&&v){
+  v.muted=true;
+  if(isFinite(v.duration)&&v.duration>0)v.currentTime=v.duration;
+  if(v.playbackRate!==16)v.playbackRate=16;
+  if(v.paused)v.play();
+}else if(v){
+  if(v.playbackRate===16){
+    v.playbackRate=1;
+    if(v.paused)v.play();
+  }
+  if(!window.__userMuted&&v.muted){
+    v.muted=false;
+    v.volume=1;
+  }
+}
+if(location.pathname.indexOf('/shorts/')===0){
+  if(window.__lastShort!==location.pathname){
+    window.__lastShort=location.pathname;
+    setTimeout(function(){window.dispatchEvent(new Event('resize'));},150);
+  }
+}else{
+  window.__lastShort=null;
+}
+"""
+
+let s13 = "},300);"
+
+let s14 = """
+window.addEventListener('message', function(e) {
+    var d = e.data;
+    if (!d || d.tok !== '\(msgToken)' || !d.cmd) return;
+
+    var v = document.querySelector('video');
+
+    // Forward supported commands into child frames.
+    if (d.cmd === 'pause') {
+        document.querySelectorAll('video,audio').forEach(function(m) {
+            m.pause();
+        });
         document.querySelectorAll('iframe').forEach(function(f) {
             try { f.contentWindow.postMessage(d, '*'); } catch (err) {}
         });
-        if (!v) return;
+        return;
+    }
 
-        if (d.cmd === 'toggle') {
-            var pb = document.querySelector('.vds-play-button,.art-control-playAndPause,.jw-icon-playback,.plyr__control[data-plyr="play"],.vjs-play-control,[aria-label*="play" i],[aria-label*="pause" i]');
-            if (!pb) {
-                document.querySelectorAll('*').forEach(function(el) {
-                    if (!pb && el.shadowRoot) {
-                        pb = el.shadowRoot.querySelector('.vds-play-button,.art-control-playAndPause,[part*="play"],[aria-label*="play" i],[aria-label*="pause" i]');
-                    }
-                });
-            }
-            if (pb) { pb.click(); } else { v.paused ? v.play() : v.pause(); }
-        } else if (d.cmd === 'skip' && isFinite(v.duration)) {
-            v.currentTime = Math.min(Math.max(0, v.currentTime + d.val), v.duration);
-        } else if (d.cmd === 'seek' && isFinite(v.duration)) {
-            v.currentTime = v.duration * d.val;
+    if (d.cmd === 'click') {
+        var ce = document.elementFromPoint(d.x, d.y);
+        if (ce) {
+            var bt = ce.closest('button,[role=button],a,li,input,label,[tabindex]') || ce;
+            var po = {
+                view: window, bubbles: true, cancelable: true,
+                clientX: d.x, clientY: d.y,
+                pointerId: 1, pointerType: 'mouse',
+                isPrimary: true, button: 0, buttons: 1
+            };
+            var mo = {
+                view: window, bubbles: true, cancelable: true,
+                clientX: d.x, clientY: d.y, button: 0, buttons: 1
+            };
+            if (window.PointerEvent) bt.dispatchEvent(new PointerEvent('pointerdown', po));
+            bt.dispatchEvent(new MouseEvent('mousedown', mo));
+            if (window.PointerEvent) bt.dispatchEvent(new PointerEvent('pointerup', po));
+            bt.dispatchEvent(new MouseEvent('mouseup', mo));
+            bt.click();
         }
+        return;
+    }
+
+    if (d.cmd === 'down') {
+        var de = document.elementFromPoint(d.x, d.y) || document.body;
+        window.__dragEl = de;
+        if (window.PointerEvent) {
+            de.dispatchEvent(new PointerEvent('pointerdown', {
+                bubbles: true, clientX: d.x, clientY: d.y, pointerId: 1
+            }));
+        }
+        de.dispatchEvent(new MouseEvent('mousedown', {
+            bubbles: true, clientX: d.x, clientY: d.y,
+            button: 0, buttons: 1
+        }));
+        return;
+    }
+
+    if (d.cmd === 'move') {
+        var me = window.__dragEl || document.elementFromPoint(d.x, d.y) || document.body;
+        if (window.PointerEvent) {
+            me.dispatchEvent(new PointerEvent('pointermove', {
+                bubbles: true, clientX: d.x, clientY: d.y, pointerId: 1
+            }));
+        }
+        me.dispatchEvent(new MouseEvent('mousemove', {
+            bubbles: true, clientX: d.x, clientY: d.y,
+            button: 0, buttons: 1
+        }));
+        return;
+    }
+
+    if (d.cmd === 'up') {
+        var ue = window.__dragEl || document.elementFromPoint(d.x, d.y) || document.body;
+        if (window.PointerEvent) {
+            ue.dispatchEvent(new PointerEvent('pointerup', {
+                bubbles: true, clientX: d.x, clientY: d.y, pointerId: 1
+            }));
+        }
+        ue.dispatchEvent(new MouseEvent('mouseup', {
+            bubbles: true, clientX: d.x, clientY: d.y,
+            button: 0, buttons: 0
+        }));
+        window.__dragEl = null;
+        return;
+    }
+
+    if (d.cmd === 'hover') {
+        var hx = d.x || 100;
+        var hy = d.y || 100;
+        var he = document.elementFromPoint(hx, hy);
+        var prev = window.__lastHoverEl;
+
+        if (prev && prev !== he) {
+            var isChild = false;
+            var p = he;
+            while (p) {
+                if (p === prev) { isChild = true; break; }
+                p = p.parentElement;
+            }
+            if (!isChild) {
+                prev.dispatchEvent(new MouseEvent('mouseleave', {
+                    bubbles: false, clientX: hx, clientY: hy
+                }));
+                prev.dispatchEvent(new MouseEvent('mouseout', {
+                    bubbles: true, clientX: hx, clientY: hy, relatedTarget: he
+                }));
+            }
+        }
+
+        var scrubberSelectors =
+            '.art-control-progress,.plyr__progress,.jw-slider-time,.vjs-progress-control,' +
+            '.scrubber-container,.scrubber,.progress-bar,.progress-container,.timeline,' +
+            '.timeline-container,[class*="progress" i],[class*="timeline" i],' +
+            '[class*="scrubber" i],[class*="seek" i]';
+
+        var currentScrubber = he ? he.closest(scrubberSelectors) : null;
+        var prevScrubber = window.__lastScrubber;
+
+        if (prevScrubber && prevScrubber !== currentScrubber) {
+            prevScrubber.querySelectorAll(
+                '[class*="preview" i],[class*="thumbnail" i],[class*="thumb" i],' +
+                '.jw-preview,.plyr__preview-thumb,.vjs-thumbnail,.art-progress-tip'
+            ).forEach(function(thumb) {
+                thumb.style.display = 'none';
+                thumb.style.opacity = '0';
+                thumb.style.visibility = 'hidden';
+            });
+            prevScrubber.dispatchEvent(new MouseEvent('mouseleave', {
+                bubbles: false, clientX: hx, clientY: hy
+            }));
+            prevScrubber.dispatchEvent(new MouseEvent('mouseout', {
+                bubbles: true, clientX: hx, clientY: hy
+            }));
+        }
+
+        if (currentScrubber && currentScrubber !== prevScrubber) {
+            currentScrubber.dispatchEvent(new MouseEvent('mouseenter', {
+                bubbles: false, clientX: hx, clientY: hy
+            }));
+            currentScrubber.dispatchEvent(new MouseEvent('mouseover', {
+                bubbles: true, clientX: hx, clientY: hy
+            }));
+        }
+        window.__lastScrubber = currentScrubber;
+
+        if (!currentScrubber) {
+            document.querySelectorAll(
+                '[class*="preview-thumb" i],[class*="scrubber-preview" i],' +
+                '[class*="hover-preview" i],.jw-preview,.plyr__preview-thumb,' +
+                '.vjs-thumbnail,.art-progress-tip'
+            ).forEach(function(thumb) {
+                thumb.style.display = 'none';
+                thumb.style.opacity = '0';
+                thumb.style.visibility = 'hidden';
+            });
+        }
+
+        window.__lastHoverEl = he;
+
+        if (he && he.tagName === 'IFRAME') {
+            var hr = he.getBoundingClientRect();
+            try {
+                he.contentWindow.postMessage({
+                    tok: '\(msgToken)', cmd: 'hover',
+                    x: hx - hr.left, y: hy - hr.top
+                }, '*');
+            } catch (err) {}
+            return;
+        }
+
+        var t = he || v || document.body;
+        t.dispatchEvent(new MouseEvent('mousemove', {
+            bubbles: true, clientX: hx, clientY: hy
+        }));
+        if (window.PointerEvent) {
+            t.dispatchEvent(new PointerEvent('pointermove', {
+                bubbles: true, clientX: hx, clientY: hy
+            }));
+        }
+
+        var pl = document.querySelector('.jwplayer,.plyr,.video-js,.art-video-player');
+        if (pl) {
+            pl.classList.remove(
+                'jw-flag-user-inactive','plyr--hide-controls',
+                'vjs-user-inactive','art-control-hide'
+            );
+            pl.classList.add('jw-flag-user-active','vjs-user-active','art-hover');
+            clearTimeout(window.__ifHide);
+            window.__ifHide = setTimeout(function() {
+                pl.classList.add(
+                    'jw-flag-user-inactive','plyr--hide-controls','vjs-user-inactive'
+                );
+                pl.classList.remove('jw-flag-user-active','vjs-user-active','art-hover');
+            }, 2500);
+        }
+        return;
+    }
+
+    // Forward other supported commands to iframe players.
+    document.querySelectorAll('iframe').forEach(function(f) {
+        try { f.contentWindow.postMessage(d, '*'); } catch (err) {}
     });
+
+    if (!v) return;
+
+    if (d.cmd === 'toggle') {
+        var pb = document.querySelector(
+            '.vds-play-button,.art-control-playAndPause,.jw-icon-playback,' +
+            '.plyr__control[data-plyr="play"],.vjs-play-control,' +
+            '[aria-label*="play" i],[aria-label*="pause" i]'
+        );
+
+        if (!pb) {
+            document.querySelectorAll('*').forEach(function(el) {
+                if (!pb && el.shadowRoot) {
+                    pb = el.shadowRoot.querySelector(
+                        '.vds-play-button,.art-control-playAndPause,[part*="play"],' +
+                        '[aria-label*="play" i],[aria-label*="pause" i]'
+                    );
+                }
+            });
+        }
+
+        if (pb) {
+            pb.click();
+        } else if (v.paused) {
+            v.play();
+        } else {
+            v.pause();
+        }
+    } else if (d.cmd === 'skip' && isFinite(v.duration)) {
+        v.currentTime = Math.min(Math.max(0, v.currentTime + d.val), v.duration);
+    } else if (d.cmd === 'seek' && isFinite(v.duration)) {
+        v.currentTime = v.duration * d.val;
+    }
+});
 """
         let script = WKUserScript(
-            source: s1 + s2 + s3 + s4 + s4b + s5a + s5b + s6 + s7a + s7b + s8 + s9 + s10 + s11 + s12 + s13 + s14,
+            source: s4b + s5a + s5b + s6 + s7a + s7b + s8 + s9 + s10 + s11 + s12 + s13 + s14,
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: false
         )
@@ -436,37 +549,43 @@ final class WebEngine {
         }
     }
 
-  static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
+    static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
     guard let webView else { return }
 
-    let js = """
-    (() => {
-      const entering = \(isFull ? "true" : "false");
+    let js: String
 
-      if (!entering) {
-        if (document.fullscreenElement) {
-          document.exitFullscreen?.();
-        }
-        return;
-      }
+    if isFull {
+        js = """
+        (() => {
+          const video = Array.from(document.querySelectorAll("video"))
+            .find(v => v.readyState > 0) || document.querySelector("video");
 
-      // Use the site's own fullscreen player if available.
-      const video = document.querySelector("video");
-      const player =
-        video?.closest(".html5-video-player") ||
-        video?.parentElement ||
-        document.querySelector("iframe") ||
-        video;
+          const target =
+            video?.closest(
+              "#movie_player, .html5-video-player, .jwplayer, .plyr, .video-js, .art-video-player"
+            ) || video;
 
-      const target = player || document.documentElement;
-
-      if (target.requestFullscreen) {
-        target.requestFullscreen().catch(() => {});
-      } else if (target.webkitRequestFullscreen) {
-        target.webkitRequestFullscreen();
-      }
-    })();
-    """
+          if (target?.requestFullscreen) {
+            target.requestFullscreen().catch(() => {});
+          } else if (target?.webkitRequestFullscreen) {
+            target.webkitRequestFullscreen();
+          }
+        })();
+        """
+    } else {
+        js = """
+        (() => {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          } else if (
+            document.webkitFullscreenElement &&
+            document.webkitExitFullscreen
+          ) {
+            document.webkitExitFullscreen();
+          }
+        })();
+        """
+    }
 
     webView.evaluateJavaScript(js, completionHandler: nil)
 }
