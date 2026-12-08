@@ -79,11 +79,13 @@ private func restoreSession() {
     
     override func viewDidLoad() {
         super.viewDidLoad()
-            if !UserDefaults.standard.bool(forKey: "didResetYTAdCounter") {
-        WebEngine.resetYouTubeSiteData()
-        UserDefaults.standard.set(true, forKey: "didResetYTAdCounter")
+             // Run YouTube strike reset ONCE (versioned so it actually executes)
+    if !UserDefaults.standard.bool(forKey: "ytStrikeReset_v3") {
+        UserDefaults.standard.set(true, forKey: "ytStrikeReset_v3")
+        WebEngine.resetYouTubeStrike()
     }
-        view.backgroundColor = .black
+    
+    view.backgroundColor = .black
         UIDevice.current.isBatteryMonitoringEnabled = true
         restoreSession()
 
