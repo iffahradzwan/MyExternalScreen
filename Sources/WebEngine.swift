@@ -23,13 +23,12 @@ final class WebEngine {
         // e2: force playsinline
         let e2 = "(function(){var origCreate=document.createElement;document.createElement=function(tag,opt){var el=origCreate.call(this,tag,opt);if(typeof tag==='string'&&tag.toLowerCase()==='video'){el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.playsInline=true;}return el;};})();"
 
-        // e3: ZOOM LOCK (NO global MutationObserver here anymore — that was the jank source)
-        let e3 = "(function(){function p(e){e.preventDefault();}window.addEventListener('gesturestart',p,true);window.addEventListener('gesturechange',p,true);window.addEventListener('gestureend',p,true);document.addEventListener('gesturestart',p,true);document.addEventListener('gesturechange',p,true);document.addEventListener('gestureend',p,true);document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();}},{passive:false,capture:true});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key==='+'||e.key==='-'||e.key==='='||e.key==='0')){e.preventDefault();}},true);window.__fixMeta=function(){var m=document.querySelectorAll('meta[name=viewport]');m.forEach(function(v){var c=v.getAttribute('content')||'';if(/user-scalable/i.test(c)){c=c.replace(/user-scalable\\s*=\\s*[a-z]+/i,'user-scalable=no');}else{c+=(c?',':'')+'user-scalable=no';}if(/maximum-scale/i.test(c)){c=c.replace(/maximum-scale\\s*=\\s*[0-9.]+/i,'maximum-scale=1');}else{c+=(c?',':'')+'maximum-scale=1';}if(/minimum-scale/i.test(c)){c=c.replace(/minimum-scale\\s*=\\s*[0-9.]+/i,'minimum-scale=1');}else{c+=(c?',':'')+'minimum-scale=1';}v.setAttribute('content',c);});};window.__fixMeta();})();"
+        // e3: ZOOM LOCK — ONLY event-based (gesture/wheel/keydown). NO viewport-meta rewrite
+        // (the meta rewrite was mis-sizing the desktop player => blurry video + player error).
+        let e3 = "(function(){function p(e){e.preventDefault();}window.addEventListener('gesturestart',p,true);window.addEventListener('gesturechange',p,true);window.addEventListener('gestureend',p,true);document.addEventListener('gesturestart',p,true);document.addEventListener('gesturechange',p,true);document.addEventListener('gestureend',p,true);document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();}},{passive:false,capture:true});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key==='+'||e.key==='-'||e.key==='='||e.key==='0')){e.preventDefault();}},true);})();"
 
-        // eModal: rip out the ad-blocker popup + re-run viewport fix — but DEBOUNCED to one run per 250ms
-        // (previously two separate observers fired querySelectorAll on EVERY mutation, thrashing the
-        //  main thread so WebKit stopped compositing the <video> layer => black video + audio playing)
-        let eModal = "(function(){var sel='ytd-enforcement-message-view-model,ytd-enforcement-message,yt-enforcement-message-view-model,.ytd-enforcement-message';function kill(){try{document.querySelectorAll(sel).forEach(function(n){var d=(n.closest&&n.closest('tp-yt-paper-dialog,ytd-dialog,paper-dialog'))||n;d.remove();});document.querySelectorAll('tp-yt-paper-dialog,ytd-dialog').forEach(function(d){var t=(d.textContent||'');if(/ad blocker|adblock|allow youtube ads|video player will be blocked|not allowed on youtube/i.test(t)){d.remove();}});}catch(e){}}var pending=false;function onMut(){if(pending)return;pending=true;setTimeout(function(){pending=false;try{if(window.__fixMeta)window.__fixMeta();}catch(e){}kill();},250);}try{new MutationObserver(onMut).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}document.addEventListener('DOMContentLoaded',function(){kill();});})();"
+        // eModal: rip out the ad-blocker popup — DEBOUNCED (one run / 250ms, no per-mutation thrash)
+        let eModal = "(function(){var sel='ytd-enforcement-message-view-model,ytd-enforcement-message,yt-enforcement-message-view-model,.ytd-enforcement-message';function kill(){try{document.querySelectorAll(sel).forEach(function(n){var d=(n.closest&&n.closest('tp-yt-paper-dialog,ytd-dialog,paper-dialog'))||n;d.remove();});document.querySelectorAll('tp-yt-paper-dialog,ytd-dialog').forEach(function(d){var t=(d.textContent||'');if(/ad blocker|adblock|allow youtube ads|video player will be blocked|not allowed on youtube/i.test(t)){d.remove();}});}catch(e){}}var pending=false;function onMut(){if(pending)return;pending=true;setTimeout(function(){pending=false;kill();},250);}try{new MutationObserver(onMut).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}document.addEventListener('DOMContentLoaded',kill);})();"
 
         config.userContentController.addUserScript(
             WKUserScript(source: e1 + e2 + e3 + eModal, injectionTime: .atDocumentStart, forMainFrameOnly: false)
@@ -294,8 +293,9 @@ final class WebEngine {
         return wv
     }
 
-    // YouTube-only strike reset (does NOT wipe other sites' data)
-    static func resetYouTubeStrike() {
+    // Surgical strike clear: wipes YouTube site-data records (CF/Google localStorage survive)
+    // BUT deletes the SOCS/CONSENT + google.com cookies that actually carry the strike flag.
+    static func resetYouTubeStrike(_ completion: @escaping () -> Void = {}) {
         let store = WKWebsiteDataStore.default()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         store.fetchDataRecords(ofTypes: types) { records in
@@ -305,13 +305,29 @@ final class WebEngine {
             }
             store.removeData(ofTypes: types, for: ytRecords) {
                 store.httpCookieStore.getAllCookies { cookies in
-                    for c in cookies where c.domain.lowercased().contains("youtube") || c.domain.lowercased().contains("ytimg") {
-                        store.httpCookieStore.delete(c, completionHandler: nil)
+                    for c in cookies {
+                        let d = c.domain.lowercased()
+                        let nm = c.name.lowercased()
+                        let hit = d.contains("youtube") || d.contains("ytimg") || d.contains("googlevideo")
+                            || d.contains("google.com") || nm == "socs" || nm == "consent"
+                            || nm.hasPrefix("__secure-ynid") || nm.hasPrefix("pre_user_consent")
+                        if hit { store.httpCookieStore.delete(c, completionHandler: nil) }
                     }
+                    DispatchQueue.main.async { completion() }
                 }
-                print("✅ YouTube strike data cleared")
             }
         }
+    }
+
+    // Call this from your trackpad's 2-finger ZOOM handler if it scales the webview transform/zoomScale
+    static func resetZoom(in webView: WKWebView?) {
+        guard let wv = webView else { return }
+        wv.transform = .identity
+        wv.scrollView.minimumZoomScale = 1
+        wv.scrollView.maximumZoomScale = 1
+        wv.scrollView.zoomScale = 1
+        wv.setNeedsLayout()
+        wv.layoutIfNeeded()
     }
 
     static func pauseAllMedia(in webViews: [WKWebView?]) {
@@ -347,13 +363,8 @@ final class WebEngine {
 
         webView.evaluateJavaScript(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + c10 + c11 + c12 + c13 + c14 + c15 + c16 + c17 + c18 + c19 + c20) { res, _ in
             guard let dict = res as? [String: Any] else { return }
-            if let hitFS = dict["hitFullscreen"] as? Bool, hitFS {
-                onFullscreen()
-                return
-            }
-            if let isInput = dict["isInput"] as? Bool, isInput {
-                onInput((dict["val"] as? String) ?? "")
-            }
+            if let hitFS = dict["hitFullscreen"] as? Bool, hitFS { onFullscreen(); return }
+            if let isInput = dict["isInput"] as? Bool, isInput { onInput((dict["val"] as? String) ?? "") }
         }
     }
 
