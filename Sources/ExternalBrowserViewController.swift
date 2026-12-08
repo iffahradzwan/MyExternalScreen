@@ -911,6 +911,7 @@ onFullscreen: { [weak self] in self?.toggleFullscreen() },
 onInput: { [weak self] existingText in self?.onInputSelected?(existingText) }
 )
 }
+// Inside ExternalBrowserController.swift
 func toggleFullscreen() {
     isVideoZoomedFull.toggle()
     dockView.isHidden = isVideoZoomedFull
@@ -918,6 +919,8 @@ func toggleFullscreen() {
     windowTitleBar.isHidden = isVideoZoomedFull
     view.setNeedsLayout()
     view.layoutIfNeeded()
+    
+    // This now safely disables scroll bouncing when entering fullscreen
     WebEngine.toggleWebFullscreen(isFull: isVideoZoomedFull, in: activeWebView)
 }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
