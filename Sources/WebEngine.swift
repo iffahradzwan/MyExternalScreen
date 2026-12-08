@@ -14,24 +14,12 @@ final class WebEngine {
         config.allowsPictureInPictureMediaPlayback = false
         config.mediaTypesRequiringUserActionForPlayback = []
 
-        // e1: Visibility spoofing
         let e1 = "(function(){try{Object.defineProperty(document,'hidden',{get:function(){return false;}});Object.defineProperty(document,'webkitHidden',{get:function(){return false;}});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';}});Object.defineProperty(document,'webkitVisibilityState',{get:function(){return 'visible';}});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);document.addEventListener('webkitvisibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}"
-        
-        // e2: Force playsinline (Removed destructive global thumbnail hiding)
         let e2 = "var origCreate=document.createElement;document.createElement=function(tag,opt){var el=origCreate.call(this,tag,opt);if(typeof tag==='string'&&tag.toLowerCase()==='video'){el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.playsInline=true;}return el;};"
-        
-        // e3: Clean ad data
         let e3 = "function cleanAdData(o){if(!o||typeof o!=='object')return o;delete o.adPlacements;delete o.playerAds;delete o.adSlots;delete o.adBreakHeartbeatParams;return o;}"
-        
-        // e4: Clean initial player response
         let e4 = "var _ytInit=undefined;try{Object.defineProperty(window,'ytInitialPlayerResponse',{configurable:true,get:function(){return _ytInit;},set:function(v){_ytInit=cleanAdData(v);}});}catch(e){}"
-        
-        // e5: SAFE fetch interceptor (Only targets player, next, and search endpoints)
         let e5 = "var origFetch=window.fetch;window.fetch=function(){var args=arguments;var url=typeof args[0]==='string'?args[0]:(args[0]&&args[0].url)?args[0].url:'';if(typeof url==='string'&&(url.indexOf('/youtubei/v1/player')!==-1||url.indexOf('/youtubei/v1/next')!==-1||url.indexOf('/youtubei/v1/search')!==-1)){return origFetch.apply(this,args).then(function(response){return response.clone().json().then(function(data){var cleanData=cleanAdData(data);return new Response(JSON.stringify(cleanData),{status:response.status,statusText:response.statusText,headers:response.headers});}).catch(function(){return response;});});}return origFetch.apply(this,args);};"
-        
-        // e6: SAFE XHR interceptor (Only targets player, next, and search endpoints)
         let e6 = "var origOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){this.__u=typeof u==='string'?u:'';return origOpen.apply(this,arguments);};var origSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){if(this.__u&&(this.__u.indexOf('/youtubei/v1/player')!==-1||this.__u.indexOf('/youtubei/v1/next')!==-1||this.__u.indexOf('/youtubei/v1/search')!==-1)){this.addEventListener('readystatechange',function(){if(this.readyState===4&&this.responseText){try{var c=JSON.stringify(cleanAdData(JSON.parse(this.responseText)));Object.defineProperty(this,'responseText',{value:c,configurable:true,writable:true});Object.defineProperty(this,'response',{value:c,configurable:true,writable:true});}catch(e){}}});}return origSend.apply(this,arguments);};"
-        
         let e7 = "})();"
 
         config.userContentController.addUserScript(
@@ -75,10 +63,7 @@ final class WebEngine {
         let s5b = "st.textContent='ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,.ytp-ad-overlay-container,.ytp-ad-module{display:none!important;visibility:hidden!important;opacity:0!important;}';if(document.head||document.documentElement){(document.head||document.documentElement).appendChild(st);}"
         let s6 = "window.__userMuted=false;document.addEventListener('click',function(e){if(e.target&&e.target.closest('.ytp-mute-button')){var v=document.querySelector('video');if(v)window.__userMuted=!v.muted;}},true);setInterval(function(){"
         let s7a = "document.querySelectorAll('video').forEach(function(v){v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');});"
-        
-        // s7b: SAFE scrubber preview hiding (No longer destroys legitimate search thumbnails)
         let s7b = "if(window.top!==window&&document.querySelector('video')){document.querySelectorAll('*').forEach(function(el){if(el.shadowRoot&&!el.shadowRoot.getElementById('no-thumb')){var ss=document.createElement('style');ss.id='no-thumb';ss.textContent='.ytp-preview,.ytp-scrubber-preview,.progress-bar__preview,.timeline-preview,[class*=\\\"progress-preview\\\"],[class*=\\\"scrubber-preview\\\"]{display:none!important;opacity:0!important;}';el.shadowRoot.appendChild(ss);}});}"
-        
         let s8 = "var skipBtns=document.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text,.ytp-ad-overlay-close-button');"
         let s9 = "skipBtns.forEach(function(s){if(window.PointerEvent){s.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));s.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));}s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));s.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));s.click();});"
         let s10 = "var ad=document.querySelector('.ad-showing,.ad-interrupting');"
@@ -309,7 +294,144 @@ final class WebEngine {
         webViews.forEach { $0?.evaluateJavaScript(js, completionHandler: nil) }
     }
 
-    // ... [Keep all your existing clickAt, sendDrag, mouseDownAt, dragTo, mouseUpAt, hoverAt, typeText, hasFocusedInput, skipVideo, seekVideo, togglePlayPause, getVideoProgress functions exactly as they were] ...
+    static func clickAt(point: CGPoint, in webView: WKWebView, onFullscreen: @escaping () -> Void, onInput: @escaping (String) -> Void) {
+        let px = String(Double(point.x))
+        let py = String(Double(point.y))
+        let txtSel = "textarea,input:not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio])"
+
+        let c1 = "(function(){var doc=document;var x=" + px + ";var y=" + py + ";"
+        let c2 = "var el=doc.elementFromPoint(x,y);"
+        let c3 = "while(el&&el.tagName==='IFRAME'){var r=el.getBoundingClientRect();x-=r.left;y-=r.top;try{doc=el.contentDocument;if(!doc)throw 1;el=doc.elementFromPoint(x,y);}catch(e){try{el.contentWindow.postMessage({tok:'\(msgToken)',cmd:'click',x:x,y:y},'*');}catch(e2){}return {isInput:false,hitFullscreen:false};}}"
+        let c4 = "if(!el)return null;"
+        let c5 = "var inp=el.matches('" + txtSel + "')?el:el.closest('" + txtSel + "');"
+        let c6 = "if(!inp&&!el.closest('button,[role=button],a,[role=option],li')){var box=el.closest('[role=search],[role=combobox],.RNNXgb,.ytSearchboxComponentInputBox');if(box){inp=box.querySelector('" + txtSel + "');}}"
+        let c7 = "if(inp){window.__lastFocusedInput=inp;inp.focus();return {isInput:true,val:(inp.value||'')};}"
+        let c8 = "window.__lastFocusedInput=null;"
+        let c9 = " if(el.closest('.ytp-fullscreen-button,.fullscreen-icon,.jw-icon-fullscreen,.plyr__control[data-plyr=\"fullscreen\"],.vjs-fullscreen-control,.art-icon-fullscreen,[aria-label*=\"full screen\" i],[aria-label*=\"fullscreen\" i],[title*=\"fullscreen\" i]')){return {isInput:false,hitFullscreen:true};}"
+        let c10 = "var t=el.closest('a,button,[role=button],[role=option],[role=tab],[role=link],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],.ytp-menuitem,li,select,label,yt-formatted-string,ytd-thumbnail')||el;"
+        let c11 = "if(t.focus){t.focus();}"
+        let c12 = "var po={view:window,bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons:1};"
+        let c13 = "var mo={view:window,bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:1};"
+        let c14 = "if(window.PointerEvent){t.dispatchEvent(new PointerEvent('pointerdown',po));}"
+        let c15 = "t.dispatchEvent(new MouseEvent('mousedown',mo));"
+        let c16 = "if(window.PointerEvent){t.dispatchEvent(new PointerEvent('pointerup',po));}"
+        let c17 = "t.dispatchEvent(new MouseEvent('mouseup',mo));"
+        let c18 = "t.dispatchEvent(new MouseEvent('click',mo));"
+        let c19 = "if(t.tagName==='A'&&t.href&&t.href.indexOf('javascript:')!==0&&t.target!=='_blank'){window.location.href=t.href;}"
+        let c20 = "return {isInput:false,hitFullscreen:false};})();"
+
+        webView.evaluateJavaScript(c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + c10 + c11 + c12 + c13 + c14 + c15 + c16 + c17 + c18 + c19 + c20) { res, _ in
+            guard let dict = res as? [String: Any] else { return }
+            if let hitFS = dict["hitFullscreen"] as? Bool, hitFS {
+                onFullscreen()
+                return
+            }
+            if let isInput = dict["isInput"] as? Bool, isInput {
+                onInput((dict["val"] as? String) ?? "")
+            }
+        }
+    }
+
+    private static func sendDrag(cmd: String, pe: String, me: String, point: CGPoint, in webView: WKWebView?) {
+        let x = Double(point.x)
+        let y = Double(point.y)
+        let d1 = "(function(){var x=\(x),y=\(y),el=document.elementFromPoint(x,y)||document.body;"
+        let d2 = "if(el&&el.tagName==='IFRAME'){var r=el.getBoundingClientRect();try{el.contentWindow.postMessage({tok:'\(msgToken)',cmd:'\(cmd)',x:x-r.left,y:y-r.top},'*');}catch(e){}return;}"
+        let d3 = "if('\(cmd)'==='down')window.__dragEl=el;var t=window.__dragEl||el;"
+        let d4 = "if(window.PointerEvent)t.dispatchEvent(new PointerEvent('\(pe)',{bubbles:true,clientX:x,clientY:y,pointerId:1}));"
+        let d5 = "t.dispatchEvent(new MouseEvent('\(me)',{bubbles:true,clientX:x,clientY:y,button:0,buttons:'\(cmd)'==='up'?0:1}));"
+        let d6 = "if('\(cmd)'==='up')window.__dragEl=null;})();"
+        webView?.evaluateJavaScript(d1 + d2 + d3 + d4 + d5 + d6, completionHandler: nil)
+    }
+
+    static func mouseDownAt(point: CGPoint, in webView: WKWebView?) {
+        sendDrag(cmd: "down", pe: "pointerdown", me: "mousedown", point: point, in: webView)
+    }
+
+    static func dragTo(point: CGPoint, in webView: WKWebView?) {
+        sendDrag(cmd: "move", pe: "pointermove", me: "mousemove", point: point, in: webView)
+    }
+
+    static func mouseUpAt(point: CGPoint, in webView: WKWebView?) {
+        sendDrag(cmd: "up", pe: "pointerup", me: "mouseup", point: point, in: webView)
+    }
+
+    static func hoverAt(point: CGPoint, in webView: WKWebView?) {
+        let x = Double(point.x)
+        let y = Double(point.y)
+        let h1 = "var el=document.elementFromPoint(\(x),\(y));var onVid=el&&el.closest('#movie_player,.html5-video-player,video,#player-control-overlay');"
+        let h2 = "var p=document.getElementById('movie_player');if(p){onVid?p.classList.remove('ytp-autohide'):p.classList.add('ytp-autohide');}"
+        let h3 = "var ov=document.getElementById('player-control-overlay');if(ov){if(onVid){ov.classList.add('fadein');ov.style.opacity='1';}else{ov.classList.remove('fadein');ov.style.opacity='0';}}"
+        let h3b = "if(el){el.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:\(x),clientY:\(y)}));if(window.PointerEvent)el.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:\(x),clientY:\(y)}));}"
+        let h3c = "if(el&&el.tagName==='IFRAME'){var r=el.getBoundingClientRect();try{el.contentWindow.postMessage({tok:'\(msgToken)',cmd:'hover',x:\(x)-r.left,y:\(y)-r.top},'*');}catch(e){}}"
+        let h4 = "clearTimeout(window.__ytHideT);if(onVid){window.__ytHideT=setTimeout(function(){"
+        let h5 = "if(p)p.classList.add('ytp-autohide');if(ov){ov.classList.remove('fadein');ov.style.opacity='0';}},2500);}"
+        webView?.evaluateJavaScript(h1 + h2 + h3 + h3b + h3c + h4 + h5, completionHandler: nil)
+    }
+
+    static func typeText(_ text: String, submit: Bool, into webView: WKWebView?) {
+        let base64 = Data(text.utf8).base64EncodedString()
+        let submitFlag = submit ? "true" : "false"
+        let txtSel = "textarea,input:not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio])"
+
+        let t1 = "(function(){var bin=atob('" + base64 + "');var b=new Uint8Array(bin.length);"
+        let t2 = "for(var i=0;i<bin.length;i++){b[i]=bin.charCodeAt(i);}"
+        let t3 = "var val=new TextDecoder().decode(b);var inp=window.__lastFocusedInput||document.activeElement;"
+        let t4 = "if(!inp||!inp.matches('" + txtSel + "')){inp=document.querySelector('" + txtSel + "');}"
+        let t5 = "if(!inp)return;window.__lastFocusedInput=inp;inp.focus();"
+        let t6 = "var s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value');"
+        let t7 = "var ts=Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');"
+        let t8 = "if(inp.tagName==='TEXTAREA'&&ts&&ts.set){ts.set.call(inp,val);}else if(s&&s.set){s.set.call(inp,val);}else{inp.value=val;}"
+        let t9 = "inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));"
+        let t10 = "if(" + submitFlag + "){"
+        let t11 = "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));"
+        let t12 = "inp.dispatchEvent(new KeyboardEvent('keypress',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));"
+        let t13 = "inp.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));"
+        let t14 = "var sb=document.querySelector('button[aria-label*=\"Search\" i],.ytSearchboxComponentSearchButton,#search-icon-legacy');if(sb){sb.click();}var f=inp.closest('form');if(f){f.submit();}"
+        let t15 = "}})();"
+
+        webView?.evaluateJavaScript(t1 + t2 + t3 + t4 + t5 + t6 + t7 + t8 + t9 + t10 + t11 + t12 + t13 + t14 + t15, completionHandler: nil)
+    }
+
+    static func hasFocusedInput(in webView: WKWebView?, completion: @escaping (Bool) -> Void) {
+        let js = "Boolean(window.__lastFocusedInput)"
+        webView?.evaluateJavaScript(js) { res, _ in
+            completion((res as? Bool) ?? false)
+        }
+    }
+
+    static func skipVideo(seconds: Double, in webView: WKWebView?) {
+        let sec = String(seconds)
+        let k1 = "(function(){var vids=Array.from(document.querySelectorAll('video'));"
+        let k2 = " var v=vids.find(function(x){return !x.paused&&x.duration>0;})||document.querySelector('#movie_player video')||vids[0];"
+        let k3 = "if(v&&isFinite(v.duration)){v.currentTime=Math.min(Math.max(0,v.currentTime+" + sec + "),v.duration);}document.querySelectorAll('iframe').forEach(function(f){try{f.contentWindow.postMessage({tok:'\(msgToken)',cmd:'skip',val:" + sec + "},'*');}catch(e){}});})();"
+        webView?.evaluateJavaScript(k1 + k2 + k3, completionHandler: nil)
+    }
+
+    static func seekVideo(fraction: Double, in webView: WKWebView?) {
+        let frac = String(fraction)
+        let k1 = "(function(){var vids=Array.from(document.querySelectorAll('video'));"
+        let k2 = " var v=vids.find(function(x){return !x.paused&&x.duration>0;})||document.querySelector('#movie_player video')||vids[0];"
+        let k3 = "if(v&&isFinite(v.duration)&&v.duration>0){v.currentTime=v.duration*" + frac + ";}document.querySelectorAll('iframe').forEach(function(f){try{f.contentWindow.postMessage({tok:'\(msgToken)',cmd:'seek',val:" + frac + "},'*');}catch(e){}});})();"
+        webView?.evaluateJavaScript(k1 + k2 + k3, completionHandler: nil)
+    }
+
+    static func togglePlayPause(in webView: WKWebView?) {
+        let p1 = "(function(){var vids=Array.from(document.querySelectorAll('video'));"
+        let p2 = "var v=vids.find(function(x){return x.duration>0;})||vids[0];"
+        let p3 = "if(v){v.paused?v.play():v.pause();}document.querySelectorAll('iframe').forEach(function(f){try{f.contentWindow.postMessage({tok:'\(msgToken)',cmd:'toggle'},'*');}catch(e){}});})();"
+        webView?.evaluateJavaScript(p1 + p2 + p3, completionHandler: nil)
+    }
+
+    static func getVideoProgress(in webView: WKWebView?, completion: @escaping (Double, Double) -> Void) {
+        let t1 = "(function(){var vids=Array.from(document.querySelectorAll('video'));"
+        let t2 = "var v=vids.find(function(x){return !x.paused&&x.duration>0;})||document.querySelector('#movie_player video')||vids[0];"
+        let t3 = "if(!v||!isFinite(v.duration)||v.duration<=0)return null;return [v.currentTime,v.duration];})();"
+        webView?.evaluateJavaScript(t1 + t2 + t3) { result, _ in
+            guard let arr = result as? [Double], let cur = arr.first, let dur = arr.last, dur > 0 else { return }
+            completion(cur, dur)
+        }
+    }
 
     static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
         // FIX: Disable scrolling and bouncing in fullscreen to prevent grey screen reveal
