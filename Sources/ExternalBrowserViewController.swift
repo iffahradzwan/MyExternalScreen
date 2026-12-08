@@ -80,10 +80,15 @@ private func restoreSession() {
     override func viewDidLoad() {
         super.viewDidLoad()
              // Run YouTube strike reset ONCE (versioned so it actually executes)
-    if !UserDefaults.standard.bool(forKey: "ytStrikeReset_v3") {
-        UserDefaults.standard.set(true, forKey: "ytStrikeReset_v3")
-        WebEngine.resetYouTubeStrike()
+    if !UserDefaults.standard.bool(forKey: "ytStrikeReset_v4") {
+    UserDefaults.standard.set(true, forKey: "ytStrikeReset_v4")
+    WebEngine.resetYouTubeStrike { [weak self] in
+        guard let self = self else { return }
+        if self.youtubeWebView.url?.host?.contains("youtube") == true {
+            self.youtubeWebView.reload()
+        }
     }
+}
     
     view.backgroundColor = .black
         UIDevice.current.isBatteryMonitoringEnabled = true
