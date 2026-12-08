@@ -4,6 +4,9 @@ import WebKit
 final class WebEngine {
     private static let msgToken = UUID().uuidString
 
+    // FIX: Moved fsCSS to the class level so both makeWebView and toggleWebFullscreen can see it.
+    private static let fsCSS = "html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;}#movie_player,.html5-video-player,iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}#movie_player video,.html5-video-container,.html5-main-video,video{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;min-width:100%!important;min-height:100%!important;max-width:none!important;max-height:none!important;transform:none!important;object-fit:cover!important;z-index:1!important;}.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-bottom,.ytp-gradient-top,#player-control-overlay,.player-controls-content,button{z-index:1000000!important;}ytd-masthead,#secondary,#below,#guide,#inline-preview-player,ytm-mobile-topbar-renderer,ytm-engagement-panel-section-list-renderer,ytd-enforcement-message-view-model{display:none!important;}"
+
     static func makeWebView(delegate: WKNavigationDelegate, isDesktop: Bool = false) -> WKWebView {
         let config = WKWebViewConfiguration()
         if let handler = delegate as? WKScriptMessageHandler {
@@ -13,35 +16,24 @@ final class WebEngine {
         config.allowsAirPlayForMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = false
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.ignoresViewportScaleLimits = false   // respect user-scalable=no (iOS 10+)
+        config.ignoresViewportScaleLimits = false
 
-        // Shared, zoom-proof, aspect-proof fullscreen CSS. Contains NO quotes so it can be
-        // embedded inside a JS single-quoted string safely.
-        let fsCSS = "html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;}#movie_player,.html5-video-player,iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}#movie_player video,.html5-video-container,.html5-main-video,video{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;min-width:100%!important;min-height:100%!important;max-width:none!important;max-height:none!important;transform:none!important;object-fit:cover!important;z-index:1!important;}.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-bottom,.ytp-gradient-top,#player-control-overlay,.player-controls-content,button{z-index:1000000!important;}ytd-masthead,#secondary,#below,#guide,#inline-preview-player,ytm-mobile-topbar-renderer,ytm-engagement-panel-section-list-renderer,ytd-enforcement-message-view-model{display:none!important;}"
-
-        // e1: visibility spoof (keeps player awake)
+        // e1: visibility spoof
         let e1 = "(function(){try{Object.defineProperty(document,'hidden',{get:function(){return false;}});Object.defineProperty(document,'webkitHidden',{get:function(){return false;}});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';}});Object.defineProperty(document,'webkitVisibilityState',{get:function(){return 'visible';}});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);document.addEventListener('webkitvisibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}})();"
 
-        // e2: force playsinline on every created <video>
+        // e2: force playsinline
         let e2 = "(function(){var origCreate=document.createElement;document.createElement=function(tag,opt){var el=origCreate.call(this,tag,opt);if(typeof tag==='string'&&tag.toLowerCase()==='video'){el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.playsInline=true;}return el;};})();"
 
-        // e3: ZOOM LOCK — stop pinch-zoom, ctrl+wheel zoom and ctrl+/-/0 zoom so the
-        //     layout viewport can never shrink below the screen (kills the black gap).
+        // e3: ZOOM LOCK
         let e3 = "(function(){function p(e){e.preventDefault();}window.addEventListener('gesturestart',p,true);window.addEventListener('gesturechange',p,true);window.addEventListener('gestureend',p,true);document.addEventListener('gesturestart',p,true);document.addEventListener('gesturechange',p,true);document.addEventListener('gestureend',p,true);document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();}},{passive:false,capture:true});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key==='+'||e.key==='-'||e.key==='='||e.key==='0')){e.preventDefault();}},true);function fixMeta(){var m=document.querySelectorAll('meta[name=viewport]');m.forEach(function(v){var c=v.getAttribute('content')||'';if(/user-scalable/i.test(c)){c=c.replace(/user-scalable\\s*=\\s*[a-z]+/i,'user-scalable=no');}else{c+=(c?',':'')+'user-scalable=no';}if(/maximum-scale/i.test(c)){c=c.replace(/maximum-scale\\s*=\\s*[0-9.]+/i,'maximum-scale=1');}else{c+=(c?',':'')+'maximum-scale=1';}if(/minimum-scale/i.test(c)){c=c.replace(/minimum-scale\\s*=\\s*[0-9.]+/i,'minimum-scale=1');}else{c+=(c?',':'')+'minimum-scale=1';}v.setAttribute('content',c);});}fixMeta();try{new MutationObserver(fixMeta).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}})();"
 
-        // eModal: rip out the ad-blocker enforcement popup + premium nag
+        // eModal: rip out the ad-blocker enforcement popup
         let eModal = "(function(){var sel='ytd-enforcement-message-view-model,ytd-enforcement-message,yt-enforcement-message-view-model,.ytd-enforcement-message';function kill(){try{document.querySelectorAll(sel).forEach(function(n){var d=n.closest('tp-yt-paper-dialog,ytd-dialog,paper-dialog');(d||n).remove();});document.querySelectorAll('tp-yt-paper-dialog,ytd-dialog').forEach(function(d){var t=(d.textContent||'');if(/ad blocker|adblock|allow youtube ads|video player will be blocked|not allowed on youtube/i.test(t)){d.remove();}});}catch(e){}}try{new MutationObserver(kill).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}document.addEventListener('DOMContentLoaded',kill);})();"
 
-        // NOTE: no JSON tampering of /search or /next anymore (that broke your search + home feed),
-        // and no ad NETWORK blocking (that triggered the 3-strikes detection). Ads are removed by
-        // the skip logic in s12 + the CSS below + the popup remover.
         config.userContentController.addUserScript(
             WKUserScript(source: e1 + e2 + e3 + eModal, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
 
-        // CSS-only hide of banner/overlay ad slots. We deliberately do NOT block the ad network
-        // and do NOT hide .ytp-ad-module (the preroll container) — prerolls are skipped instead,
-        // which is undetectable.
         let blockRules = """
         [
             {
@@ -78,7 +70,6 @@ final class WebEngine {
         let s9 = "skipBtns.forEach(function(s){if(window.PointerEvent){s.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));s.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));}s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));s.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));s.click();});"
         let s10 = "var ad=document.querySelector('.ad-showing,.ad-interrupting');"
         let s11 = "var v=document.querySelector('#movie_player video,.html5-main-video');"
-        // s12: THE real ad remover — mute + seek to end + 16x when an ad is showing (undetectable skip)
         let s12 = "if(ad&&v){v.muted=true;if(isFinite(v.duration)&&v.duration>0){v.currentTime=v.duration;}if(v.playbackRate!==16){v.playbackRate=16;}if(v.paused)v.play();}else if(v){if(v.playbackRate===16){v.playbackRate=1;if(v.paused)v.play();}if(!window.__userMuted&&v.muted){v.muted=false;v.volume=1;}}if(location.pathname.indexOf('/shorts/')===0){if(window.__lastShort!==location.pathname){window.__lastShort=location.pathname;setTimeout(function(){window.dispatchEvent(new Event('resize'));},150);}}else{window.__lastShort=null;}"
         let s13 = "},300);"
         let s14 = """
@@ -297,13 +288,11 @@ final class WebEngine {
         wv.backgroundColor = .black
         wv.isOpaque = true
         wv.scrollView.contentInsetAdjustmentBehavior = .never
-        // Belt-and-suspenders zoom lock (harmless if the page already forbids it)
         wv.scrollView.minimumZoomScale = 1
         wv.scrollView.maximumZoomScale = 1
         return wv
     }
 
-    // Optional one-time reset of the 3-strike ad-blocker counter (it lives in a youtube.com cookie)
     static func resetYouTubeSiteData() {
         let store = WKWebsiteDataStore.default()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
@@ -460,7 +449,6 @@ final class WebEngine {
     }
 
     static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
-        // Lock scroll + bounce so swiping never reveals the background
         webView?.scrollView.isScrollEnabled = !isFull
         webView?.scrollView.bounces = !isFull
 
