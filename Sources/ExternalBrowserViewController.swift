@@ -79,11 +79,16 @@ private func restoreSession() {
     
     override func viewDidLoad() {
         super.viewDidLoad()
+            if !UserDefaults.standard.bool(forKey: "didResetYTAdCounter") {
+        WebEngine.resetYouTubeSiteData()
+        UserDefaults.standard.set(true, forKey: "didResetYTAdCounter")
+    }
         view.backgroundColor = .black
         UIDevice.current.isBatteryMonitoringEnabled = true
         restoreSession()
 
         setupDesktopEnvironment()
+   
         
 
         youtubeWebView = WebEngine.makeWebView(delegate: self, isDesktop: true)
