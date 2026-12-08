@@ -3,7 +3,7 @@ import WebKit
 
 final class WebEngine {
     private static let msgToken = UUID().uuidString
-    
+
     static func makeWebView(delegate: WKNavigationDelegate, isDesktop: Bool = false) -> WKWebView {
         let config = WKWebViewConfiguration()
         if let handler = delegate as? WKScriptMessageHandler {
@@ -13,32 +13,42 @@ final class WebEngine {
         config.allowsAirPlayForMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = false
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.ignoresViewportScaleLimits = false   // respect user-scalable=no (iOS 10+)
 
-        let e1 = "(function(){try{Object.defineProperty(document,'hidden',{get:function(){return false;}});Object.defineProperty(document,'webkitHidden',{get:function(){return false;}});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';}});Object.defineProperty(document,'webkitVisibilityState',{get:function(){return 'visible';}});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);document.addEventListener('webkitvisibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}"
-        let e2 = "var origCreate=document.createElement;document.createElement=function(tag,opt){var el=origCreate.call(this,tag,opt);if(typeof tag==='string'&&tag.toLowerCase()==='video'){el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.playsInline=true;}return el;};"
-        let e3 = "function cleanAdData(o){if(!o||typeof o!=='object')return o;delete o.adPlacements;delete o.playerAds;delete o.adSlots;delete o.adBreakHeartbeatParams;return o;}"
-        let e4 = "var _ytInit=undefined;try{Object.defineProperty(window,'ytInitialPlayerResponse',{configurable:true,get:function(){return _ytInit;},set:function(v){_ytInit=cleanAdData(v);}});}catch(e){}"
-        let e5 = "var origFetch=window.fetch;window.fetch=function(){var args=arguments;var url=typeof args[0]==='string'?args[0]:(args[0]&&args[0].url)?args[0].url:'';if(typeof url==='string'&&(url.indexOf('/youtubei/v1/player')!==-1||url.indexOf('/youtubei/v1/next')!==-1||url.indexOf('/youtubei/v1/search')!==-1)){return origFetch.apply(this,args).then(function(response){return response.clone().json().then(function(data){var cleanData=cleanAdData(data);return new Response(JSON.stringify(cleanData),{status:response.status,statusText:response.statusText,headers:response.headers});}).catch(function(){return response;});});}return origFetch.apply(this,args);};"
-        let e6 = "var origOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){this.__u=typeof u==='string'?u:'';return origOpen.apply(this,arguments);};var origSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){if(this.__u&&(this.__u.indexOf('/youtubei/v1/player')!==-1||this.__u.indexOf('/youtubei/v1/next')!==-1||this.__u.indexOf('/youtubei/v1/search')!==-1)){this.addEventListener('readystatechange',function(){if(this.readyState===4&&this.responseText){try{var c=JSON.stringify(cleanAdData(JSON.parse(this.responseText)));Object.defineProperty(this,'responseText',{value:c,configurable:true,writable:true});Object.defineProperty(this,'response',{value:c,configurable:true,writable:true});}catch(e){}}});}return origSend.apply(this,arguments);};"
-        let e7 = "})();"
+        // Shared, zoom-proof, aspect-proof fullscreen CSS. Contains NO quotes so it can be
+        // embedded inside a JS single-quoted string safely.
+        let fsCSS = "html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;}#movie_player,.html5-video-player,iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}#movie_player video,.html5-video-container,.html5-main-video,video{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;min-width:100%!important;min-height:100%!important;max-width:none!important;max-height:none!important;transform:none!important;object-fit:cover!important;z-index:1!important;}.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-bottom,.ytp-gradient-top,#player-control-overlay,.player-controls-content,button{z-index:1000000!important;}ytd-masthead,#secondary,#below,#guide,#inline-preview-player,ytm-mobile-topbar-renderer,ytm-engagement-panel-section-list-renderer,ytd-enforcement-message-view-model{display:none!important;}"
 
+        // e1: visibility spoof (keeps player awake)
+        let e1 = "(function(){try{Object.defineProperty(document,'hidden',{get:function(){return false;}});Object.defineProperty(document,'webkitHidden',{get:function(){return false;}});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';}});Object.defineProperty(document,'webkitVisibilityState',{get:function(){return 'visible';}});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);document.addEventListener('webkitvisibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}})();"
+
+        // e2: force playsinline on every created <video>
+        let e2 = "(function(){var origCreate=document.createElement;document.createElement=function(tag,opt){var el=origCreate.call(this,tag,opt);if(typeof tag==='string'&&tag.toLowerCase()==='video'){el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.playsInline=true;}return el;};})();"
+
+        // e3: ZOOM LOCK — stop pinch-zoom, ctrl+wheel zoom and ctrl+/-/0 zoom so the
+        //     layout viewport can never shrink below the screen (kills the black gap).
+        let e3 = "(function(){function p(e){e.preventDefault();}window.addEventListener('gesturestart',p,true);window.addEventListener('gesturechange',p,true);window.addEventListener('gestureend',p,true);document.addEventListener('gesturestart',p,true);document.addEventListener('gesturechange',p,true);document.addEventListener('gestureend',p,true);document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();}},{passive:false,capture:true});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key==='+'||e.key==='-'||e.key==='='||e.key==='0')){e.preventDefault();}},true);function fixMeta(){var m=document.querySelectorAll('meta[name=viewport]');m.forEach(function(v){var c=v.getAttribute('content')||'';if(/user-scalable/i.test(c)){c=c.replace(/user-scalable\\s*=\\s*[a-z]+/i,'user-scalable=no');}else{c+=(c?',':'')+'user-scalable=no';}if(/maximum-scale/i.test(c)){c=c.replace(/maximum-scale\\s*=\\s*[0-9.]+/i,'maximum-scale=1');}else{c+=(c?',':'')+'maximum-scale=1';}if(/minimum-scale/i.test(c)){c=c.replace(/minimum-scale\\s*=\\s*[0-9.]+/i,'minimum-scale=1');}else{c+=(c?',':'')+'minimum-scale=1';}v.setAttribute('content',c);});}fixMeta();try{new MutationObserver(fixMeta).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}})();"
+
+        // eModal: rip out the ad-blocker enforcement popup + premium nag
+        let eModal = "(function(){var sel='ytd-enforcement-message-view-model,ytd-enforcement-message,yt-enforcement-message-view-model,.ytd-enforcement-message';function kill(){try{document.querySelectorAll(sel).forEach(function(n){var d=n.closest('tp-yt-paper-dialog,ytd-dialog,paper-dialog');(d||n).remove();});document.querySelectorAll('tp-yt-paper-dialog,ytd-dialog').forEach(function(d){var t=(d.textContent||'');if(/ad blocker|adblock|allow youtube ads|video player will be blocked|not allowed on youtube/i.test(t)){d.remove();}});}catch(e){}}try{new MutationObserver(kill).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}document.addEventListener('DOMContentLoaded',kill);})();"
+
+        // NOTE: no JSON tampering of /search or /next anymore (that broke your search + home feed),
+        // and no ad NETWORK blocking (that triggered the 3-strikes detection). Ads are removed by
+        // the skip logic in s12 + the CSS below + the popup remover.
         config.userContentController.addUserScript(
-            WKUserScript(source: e1 + e2 + e3 + e4 + e5 + e6 + e7, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+            WKUserScript(source: e1 + e2 + e3 + eModal, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
 
+        // CSS-only hide of banner/overlay ad slots. We deliberately do NOT block the ad network
+        // and do NOT hide .ytp-ad-module (the preroll container) — prerolls are skipped instead,
+        // which is undetectable.
         let blockRules = """
         [
-            {
-                "trigger": {
-                    "url-filter": ".*(doubleclick.net|googlesyndication.com|googleadservices.com|youtube.com/pagead/|youtube.com/api/stats/ads).*"
-                },
-                "action": { "type": "block" }
-            },
             {
                 "trigger": { "url-filter": ".*youtube.com.*" },
                 "action": {
                     "type": "css-display-none",
-                    "selector": "ytd-ad-slot-renderer, ytd-promoted-sparkles-web-renderer, ytd-banner-promo-renderer, #masthead-ad, .ytp-ad-module, .ytp-ad-overlay-container"
+                    "selector": "ytd-ad-slot-renderer, ytd-promoted-sparkles-web-renderer, ytd-banner-promo-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-image-overlay"
                 }
             }
         ]
@@ -60,7 +70,7 @@ final class WebEngine {
         let s4 = "Element.prototype.webkitRequestFullscreen=Element.prototype.requestFullscreen;document.exitFullscreen=function(){if(window.top!==window){window.__fsEl=null;window.__isIfFs=false;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:false},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:false},'*');}return Promise.resolve();};document.webkitExitFullscreen=document.exitFullscreen;"
         let s4b = "window.open=function(){return null;};"
         let s5a = "var st=document.createElement('style');"
-        let s5b = "st.textContent='ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,.ytp-ad-overlay-container,.ytp-ad-module{display:none!important;visibility:hidden!important;opacity:0!important;}';if(document.head||document.documentElement){(document.head||document.documentElement).appendChild(st);}"
+        let s5b = "st.textContent='ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,.ytp-ad-overlay-container,.ytp-ad-image-overlay{display:none!important;visibility:hidden!important;opacity:0!important;}';if(document.head||document.documentElement){(document.head||document.documentElement).appendChild(st);}"
         let s6 = "window.__userMuted=false;document.addEventListener('click',function(e){if(e.target&&e.target.closest('.ytp-mute-button')){var v=document.querySelector('video');if(v)window.__userMuted=!v.muted;}},true);setInterval(function(){"
         let s7a = "document.querySelectorAll('video').forEach(function(v){v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');});"
         let s7b = "if(window.top!==window&&document.querySelector('video')){document.querySelectorAll('*').forEach(function(el){if(el.shadowRoot&&!el.shadowRoot.getElementById('no-thumb')){var ss=document.createElement('style');ss.id='no-thumb';ss.textContent='.ytp-preview,.ytp-scrubber-preview,.progress-bar__preview,.timeline-preview,[class*=\\\"progress-preview\\\"],[class*=\\\"scrubber-preview\\\"]{display:none!important;opacity:0!important;}';el.shadowRoot.appendChild(ss);}});}"
@@ -68,6 +78,7 @@ final class WebEngine {
         let s9 = "skipBtns.forEach(function(s){if(window.PointerEvent){s.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));s.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));}s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));s.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));s.click();});"
         let s10 = "var ad=document.querySelector('.ad-showing,.ad-interrupting');"
         let s11 = "var v=document.querySelector('#movie_player video,.html5-main-video');"
+        // s12: THE real ad remover — mute + seek to end + 16x when an ad is showing (undetectable skip)
         let s12 = "if(ad&&v){v.muted=true;if(isFinite(v.duration)&&v.duration>0){v.currentTime=v.duration;}if(v.playbackRate!==16){v.playbackRate=16;}if(v.paused)v.play();}else if(v){if(v.playbackRate===16){v.playbackRate=1;if(v.paused)v.play();}if(!window.__userMuted&&v.muted){v.muted=false;v.volume=1;}}if(location.pathname.indexOf('/shorts/')===0){if(window.__lastShort!==location.pathname){window.__lastShort=location.pathname;setTimeout(function(){window.dispatchEvent(new Event('resize'));},150);}}else{window.__lastShort=null;}"
         let s13 = "},300);"
         let s14 = """
@@ -82,7 +93,7 @@ final class WebEngine {
                 if (!st) {
                     st = document.createElement('style');
                     st.id = 'if-fs';
-                    st.textContent = 'html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;background:#000!important;}video{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;min-width:100vw!important;min-height:100vh!important;transform:none!important;object-fit:cover!important;z-index:1!important;}button,[role=button],.jw-controls,.jw-display,.plyr__controls,.vjs-control-bar,.art-bottom,[class*="control" i]{z-index:999999!important;}';
+                    st.textContent = '\(fsCSS)';
                     document.head.appendChild(st);
                 }
             } else if (st) {
@@ -95,7 +106,7 @@ final class WebEngine {
                         if (!pst) {
                             pst = document.createElement('style');
                             pst.id = 'if-parent-fs';
-                            pst.textContent = 'html,body{margin:0!important;padding:0!important;overflow:hidden!important;}iframe[data-if-fs="1"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}';
+                            pst.textContent = 'html,body{margin:0!important;padding:0!important;overflow:hidden!important;background:#000!important;}iframe[data-if-fs=\\"1\\"]{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}';
                             document.head.appendChild(pst);
                         }
                         f.setAttribute('data-if-fs', '1');
@@ -147,7 +158,7 @@ final class WebEngine {
                 if (!st) {
                     st = document.createElement('style');
                     st.id = 'if-fs';
-                    st.textContent = 'html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;background:#000!important;}video{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;min-width:100vw!important;min-height:100vh!important;transform:none!important;object-fit:cover!important;z-index:1!important;}button,[role=button],.jw-controls,.jw-display,.plyr__controls,.vjs-control-bar,.art-bottom,[class*="control" i]{z-index:999999!important;}';
+                    st.textContent = '\(fsCSS)';
                     document.head.appendChild(st);
                 }
             } else {
@@ -179,12 +190,12 @@ final class WebEngine {
             window.__dragEl = null;
             return;
         }
-        
+
         if (d.cmd === 'hover') {
             var hx = d.x || 100, hy = d.y || 100;
             var he = document.elementFromPoint(hx, hy);
             var prev = window.__lastHoverEl;
-            
+
             if (prev && prev !== he) {
                 var isChild = false;
                 var p = he;
@@ -194,11 +205,11 @@ final class WebEngine {
                     prev.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: hx, clientY: hy, relatedTarget: he }));
                 }
             }
-            
+
             var scrubberSelectors = '.art-control-progress,.plyr__progress,.jw-slider-time,.vjs-progress-control,.scrubber-container,.scrubber,.progress-bar,.progress-container,.timeline,.timeline-container,[class*="progress" i],[class*="timeline" i],[class*="scrubber" i],[class*="seek" i]';
             var currentScrubber = he ? he.closest(scrubberSelectors) : null;
             var prevScrubber = window.__lastScrubber;
-            
+
             if (prevScrubber && prevScrubber !== currentScrubber) {
                 var thumbnails = prevScrubber.querySelectorAll('[class*="preview" i],[class*="thumbnail" i],[class*="thumb" i],.jw-preview,.plyr__preview-thumb,.vjs-thumbnail,.art-progress-tip');
                 thumbnails.forEach(function(thumb) {
@@ -214,7 +225,7 @@ final class WebEngine {
                 currentScrubber.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: hx, clientY: hy }));
             }
             window.__lastScrubber = currentScrubber;
-            
+
             if (!currentScrubber) {
                 document.querySelectorAll('[class*="preview-thumb" i],[class*="scrubber-preview" i],[class*="hover-preview" i],.jw-preview,.plyr__preview-thumb,.vjs-thumbnail,.art-progress-tip').forEach(function(thumb) {
                     thumb.style.display = 'none';
@@ -222,19 +233,19 @@ final class WebEngine {
                     thumb.style.visibility = 'hidden';
                 });
             }
-            
+
             window.__lastHoverEl = he;
-            
+
             if (he && he.tagName === 'IFRAME') {
                 var hr = he.getBoundingClientRect();
                 try { he.contentWindow.postMessage({ tok: '\(msgToken)', cmd: 'hover', x: hx - hr.left, y: hy - hr.top }, '*'); } catch (err) {}
                 return;
             }
-            
+
             var t = he || v || document.body;
             t.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: hx, clientY: hy }));
             if (window.PointerEvent) t.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: hx, clientY: hy }));
-            
+
             var pl = document.querySelector('.jwplayer,.plyr,.video-js,.art-video-player');
             if (pl) {
                 pl.classList.remove('jw-flag-user-inactive', 'plyr--hide-controls', 'vjs-user-inactive', 'art-control-hide');
@@ -247,7 +258,7 @@ final class WebEngine {
             }
             return;
         }
-        
+
         document.querySelectorAll('iframe').forEach(function(f) {
             try { f.contentWindow.postMessage(d, '*'); } catch (err) {}
         });
@@ -286,7 +297,22 @@ final class WebEngine {
         wv.backgroundColor = .black
         wv.isOpaque = true
         wv.scrollView.contentInsetAdjustmentBehavior = .never
+        // Belt-and-suspenders zoom lock (harmless if the page already forbids it)
+        wv.scrollView.minimumZoomScale = 1
+        wv.scrollView.maximumZoomScale = 1
         return wv
+    }
+
+    // Optional one-time reset of the 3-strike ad-blocker counter (it lives in a youtube.com cookie)
+    static func resetYouTubeSiteData() {
+        let store = WKWebsiteDataStore.default()
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        store.httpCookieStore.getAllCookies { cookies in
+            for c in cookies where c.domain.contains("youtube") || c.domain.contains("google") {
+                store.httpCookieStore.delete(c, completionHandler: nil)
+            }
+        }
+        store.removeData(ofTypes: types, modifiedSince: Date(timeIntervalSince1970: 0)) { }
     }
 
     static func pauseAllMedia(in webViews: [WKWebView?]) {
@@ -434,16 +460,16 @@ final class WebEngine {
     }
 
     static func toggleWebFullscreen(isFull: Bool, in webView: WKWebView?) {
-        // FIX: Disable scrolling and bouncing in fullscreen to prevent grey screen reveal
+        // Lock scroll + bounce so swiping never reveals the background
         webView?.scrollView.isScrollEnabled = !isFull
         webView?.scrollView.bounces = !isFull
-        
+
         let fullFlag = isFull ? "true" : "false"
         let f1 = "(function(){document.querySelectorAll('video').forEach(function(v){if(v.webkitExitFullscreen){try{v.webkitExitFullscreen();}catch(e){}}});"
         let f2 = "var style=document.getElementById('custom-fs-style');"
         let f3 = "if(" + fullFlag + "){"
         let f4 = "if(!style){style=document.createElement('style');style.id='custom-fs-style';"
-        let f5 = "style.textContent='body{overflow:hidden!important;}iframe,#movie_player,.html5-video-player{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}#movie_player video,.html5-video-container,.html5-main-video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:1!important;object-fit:cover!important;}.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-bottom,.ytp-gradient-top,#player-control-overlay,.player-controls-content{z-index:1000000!important;}ytd-masthead,#secondary,#below,#guide,#inline-preview-player,ytm-mobile-topbar-renderer,ytm-engagement-panel-section-list-renderer{display:none!important;}html,body{margin:0!important;padding:0!important;height:100vh!important;overflow:hidden!important;}';"
+        let f5 = "style.textContent='" + fsCSS + "';"
         let f6 = "document.head.appendChild(style);}"
         let f7 = "}else{if(style){style.remove();}var pst=document.getElementById('if-parent-fs');if(pst){pst.remove();}document.querySelectorAll('iframe[data-if-fs]').forEach(function(f){f.removeAttribute('data-if-fs');});}document.querySelectorAll('iframe').forEach(function(f){try{f.contentWindow.postMessage({tok:'\(msgToken)',cmd:'fs',val:" + fullFlag + "},'*');}catch(e){}});window.dispatchEvent(new Event('resize'));})();"
         webView?.evaluateJavaScript(f1 + f2 + f3 + f4 + f5 + f6 + f7, completionHandler: nil)
