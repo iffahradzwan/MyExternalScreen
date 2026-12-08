@@ -293,16 +293,31 @@ final class WebEngine {
         return wv
     }
 
-    static func resetYouTubeSiteData() {
-        let store = WKWebsiteDataStore.default()
-        let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        store.httpCookieStore.getAllCookies { cookies in
-            for c in cookies where c.domain.contains("youtube") || c.domain.contains("google") {
-                store.httpCookieStore.delete(c, completionHandler: nil)
-            }
+   static func resetYouTubeStrike() {
+    let store = WKWebsiteDataStore.default()
+    let types = WKWebsiteDataStore.allWebsiteDataTypes()
+    
+    // Only fetch and remove YouTube-related records (preserves everything else)
+    store.fetchDataRecords(ofTypes: types) { records in
+        let ytRecords = records.filter { record in
+            let name = record.displayName.lowercased()
+            return name.contains("youtube") || name.contains("ytimg") || name.contains("googlevideo")
         }
-        store.removeData(ofTypes: types, modifiedSince: Date(timeIntervalSince1970: 0)) { }
+        
+        store.removeData(ofTypes: types, for: ytRecords) {
+            // Also delete YouTube cookies specifically
+            store.httpCookieStore.getAllCookies { cookies in
+                for cookie in cookies {
+                    if cookie.domain.lowercased().contains("youtube") || 
+                       cookie.domain.lowercased().contains("ytimg") {
+                        store.httpCookieStore.delete(cookie, completionHandler: nil)
+                    }
+                }
+            }
+            print("✅ YouTube strike data cleared")
+        }
     }
+}
 
     static func pauseAllMedia(in webViews: [WKWebView?]) {
         let js = "document.querySelectorAll('video,audio').forEach(function(m){m.pause();});document.querySelectorAll('iframe').forEach(function(f){try{f.contentWindow.postMessage({tok:'\(msgToken)',cmd:'pause'},'*');}catch(e){}});"
