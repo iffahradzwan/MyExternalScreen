@@ -77,12 +77,12 @@ private func restoreSession() {
 
     var onInputSelected: ((String) -> Void)?
     
-   override func viewDidLoad() {
+  override func viewDidLoad() {
     super.viewDidLoad()
 
-    // ✅ Run ONCE: delete the adblock-flag cookies, then reload YouTube. Keeps you logged in.
-    if !UserDefaults.standard.bool(forKey: "cookieWipe_v7") {
-        UserDefaults.standard.set(true, forKey: "cookieWipe_v7")
+    // ✅ Run ONCE: delete the adblock-flag cookies AND LocalStorage
+    if !UserDefaults.standard.bool(forKey: "cookieWipe_v8") { // Bumped to v8 to force re-run
+        UserDefaults.standard.set(true, forKey: "cookieWipe_v8")
         WebEngine.clearAblockSessionCookies { [weak self] in
             guard let self = self else { return }
             if self.youtubeWebView.url?.host?.contains("youtube") == true {
