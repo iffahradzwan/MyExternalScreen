@@ -77,11 +77,23 @@ private func restoreSession() {
 
     var onInputSelected: ((String) -> Void)?
     
-    override func viewDidLoad() {
-        super.viewDidLoad()
+   override func viewDidLoad() {
+    super.viewDidLoad()
+
+    // ✅ Run ONCE: delete the adblock-flag cookies, then reload YouTube. Keeps you logged in.
+    if !UserDefaults.standard.bool(forKey: "cookieWipe_v7") {
+        UserDefaults.standard.set(true, forKey: "cookieWipe_v7")
+        WebEngine.clearAblockSessionCookies { [weak self] in
+            guard let self = self else { return }
+            if self.youtubeWebView.url?.host?.contains("youtube") == true {
+                self.youtubeWebView.reload()
+            }
+        }
+    }
+
     view.backgroundColor = .black
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        restoreSession()
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    restoreSession()
 
         setupDesktopEnvironment()
    
