@@ -4,8 +4,7 @@ import WebKit
 final class WebEngine {
     private static let msgToken = UUID().uuidString
 
-    // Aggressive fullscreen CSS. Single line, NO newlines and NO single quotes
-    // (it gets injected as a JS string literal, so a newline would break the whole script).
+    // Aggressive fullscreen CSS. Single line, NO newlines and NO single quotes.
     private static let fsCSS = "html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;}#movie_player,.html5-video-player,iframe{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}#movie_player video,.html5-video-container,.html5-main-video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;min-width:100vw!important;min-height:100vh!important;max-width:none!important;max-height:none!important;transform:none!important;object-fit:cover!important;z-index:1!important;}.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-bottom,.ytp-gradient-top,#player-control-overlay,.player-controls-content,button{z-index:1000000!important;}ytd-masthead,#secondary,#secondary-inner,#related,#below,#primary-info,ytd-watch-metadata,#guide,#inline-preview-player,ytm-mobile-topbar-renderer,ytm-engagement-panel-section-list-renderer{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important;}"
 
     static func makeWebView(delegate: WKNavigationDelegate, isDesktop: Bool = false, injectYTScripts: Bool = true) -> WKWebView {
@@ -29,8 +28,11 @@ final class WebEngine {
             // e3: ZOOM LOCK (Event-based only)
             let e3 = "(function(){function p(e){e.preventDefault();}window.addEventListener('gesturestart',p,true);window.addEventListener('gesturechange',p,true);window.addEventListener('gestureend',p,true);document.addEventListener('gesturestart',p,true);document.addEventListener('gesturechange',p,true);document.addEventListener('gestureend',p,true);document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();}},{passive:false,capture:true});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key==='+'||e.key==='-'||e.key==='='||e.key==='0')){e.preventDefault();}},true);})();"
 
+            // ✅ e4: NEW - Clear LocalStorage/SessionStorage on YouTube to remove deep-seated flags
+            let e4 = "(function(){try{if(window.location.hostname.indexOf('youtube.com')!==-1){localStorage.clear();sessionStorage.clear();}}catch(e){}})();"
+
             config.userContentController.addUserScript(
-                WKUserScript(source: e1 + e2 + e3, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+                WKUserScript(source: e1 + e2 + e3 + e4, injectionTime: .atDocumentStart, forMainFrameOnly: false)
             )
 
             // Core emulator scripts only
@@ -39,7 +41,7 @@ final class WebEngine {
             let s3 = "window.__fsEl=null;try{Object.defineProperty(document,'fullscreenElement',{get:function(){return window.__fsEl;}});Object.defineProperty(document,'webkitFullscreenElement',{get:function(){return window.__fsEl;}});}catch(e){}Element.prototype.requestFullscreen=function(){if(window.top!==window){window.__fsEl=this;window.__isIfFs=true;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:true},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:true},'*');}return Promise.resolve();};"
             let s4 = "Element.prototype.webkitRequestFullscreen=Element.prototype.requestFullscreen;document.exitFullscreen=function(){if(window.top!==window){window.__fsEl=null;window.__isIfFs=false;document.dispatchEvent(new Event('fullscreenchange'));window.postMessage({tok:'\(msgToken)',cmd:'fs',val:false},'*');window.parent.postMessage({tok:'\(msgToken)',cmd:'iframe-fs',val:false},'*');}return Promise.resolve();};document.webkitExitFullscreen=document.exitFullscreen;"
             let s4b = "window.open=function(){return null;};"
-
+            
             let s7a = "document.querySelectorAll('video').forEach(function(v){v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');});"
 
             // s14: Message handler for cursor/fullscreen control
@@ -277,11 +279,12 @@ final class WebEngine {
         wv.layoutIfNeeded()
     }
 
-    // ✅ NEW: deletes ONLY the adblock-flag cookies. Leaves your login (SID/HSID/SAPISID) intact,
-    // so you stay signed in. This is the fix for "something went wrong" surviving the VPN.
+    // ✅ UPDATED: Now also clears LocalStorage and IndexedDB for YouTube
     static func clearAblockSessionCookies(_ completion: @escaping () -> Void = {}) {
         let store = WKWebsiteDataStore.default()
         let killNames: Set<String> = ["socs", "visitor_info1_live", "gps", "pref", "pre_user_consent", "__secure-ynid"]
+        
+        // 1. Clear specific cookies
         store.httpCookieStore.getAllCookies { cookies in
             let doomed = cookies.filter { c in
                 let d = c.domain.lowercased()
@@ -293,9 +296,17 @@ final class WebEngine {
                 group.enter()
                 store.httpCookieStore.delete(c) { group.leave() }
             }
-            group.notify(queue: .main) {
-                print("✅ Adblock-flag cookies deleted (\(doomed.count)). You stay logged in.")
-                completion()
+            
+            // 2. Clear LocalStorage/IndexedDB for YouTube records
+            let types: Set<String> = [WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeIndexedDBDatabases]
+            store.fetchDataRecords(ofTypes: types) { records in
+                let ytRecords = records.filter { $0.displayName.lowercased().contains("youtube") }
+                store.removeData(ofTypes: types, for: ytRecords) {
+                    group.notify(queue: .main) {
+                        print("✅ Adblock-flag cookies & LocalStorage deleted. You stay logged in.")
+                        completion()
+                    }
+                }
             }
         }
     }
